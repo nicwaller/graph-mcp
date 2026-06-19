@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "mindmap": {
+      "type": "stdio",
+      "command": "nc",
+      "args": ["localhost", "9090"]
+    }
+  }
+}

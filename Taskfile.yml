@@ -11,6 +11,13 @@ tasks:
     cmds:
       - ./build/mindmap
 
+  serve:
+    desc: Build, start the server, and open browser
+    deps:
+      - build
+    cmds:
+      - (sleep 0.5 && open http://localhost:8080) & ./build/mindmap
+
   smoke-test:
     desc: Run smoke test
     deps:
