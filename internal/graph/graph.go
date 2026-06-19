@@ -65,6 +65,14 @@ func (g *Graph) DeleteEdge(id string) {
 	g.broadcast()
 }
 
+func (g *Graph) Clear() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.nodes = make(map[string]Node)
+	g.edges = make(map[string]Edge)
+	g.broadcast()
+}
+
 func (g *Graph) snapshot() Snapshot {
 	nodes := make([]Node, 0, len(g.nodes))
 	for _, n := range g.nodes {

@@ -42,6 +42,12 @@ func RegisterTools(g *Graph, srv *mcp.Server) {
 			return &mcp.ResourceContent{URI: uri, MimeType: "application/json", Text: string(data)}, nil
 		})
 
+	srv.AddTool("clear", "Remove all nodes and edges, resetting the graph to empty", json.RawMessage(`{"type":"object","properties":{}}`),
+		func(ctx context.Context, _ map[string]json.RawMessage) (*mcp.ToolResult, error) {
+			g.Clear()
+			return &mcp.ToolResult{Content: []mcp.Content{mcp.TextContent("graph cleared")}}, nil
+		})
+
 	srv.AddTool("node", "Create, update, or delete a graph node", nodeSchema,
 		func(ctx context.Context, args map[string]json.RawMessage) (*mcp.ToolResult, error) {
 			return handleNode(g, args)
