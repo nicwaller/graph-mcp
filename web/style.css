@@ -235,6 +235,32 @@ button.active {
   box-shadow: 0 2px 8px rgba(0,0,0,0.4);
 }
 
+/* ── Property slider ─────────────────────────────────────────────────────── */
+#prop-slider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+}
+.prop-label {
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.prop-value {
+  font-size: 12px;
+  color: var(--text-dim);
+  min-width: 1.5em;
+  text-align: right;
+}
+#prop-input {
+  width: 90px;
+  accent-color: var(--btn-active);
+  cursor: pointer;
+}
+
 /* ── Label editor ────────────────────────────────────────────────────────── */
 .label-editor {
   background: var(--surface);

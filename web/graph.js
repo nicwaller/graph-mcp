@@ -39,6 +39,10 @@ const btnPause    = document.getElementById('btn-pause');
 const hintEl      = document.getElementById('hint');
 const statusDot   = document.getElementById('conn-status');
 const edgeTooltip = document.getElementById('edge-tooltip');
+const propSlider  = document.getElementById('prop-slider');
+const propLabel   = document.getElementById('prop-label');
+const propInput   = document.getElementById('prop-input');
+const propValue   = document.getElementById('prop-value');
 
 // ── SVG helpers ──────────────────────────────────────────────────────────────
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -408,6 +412,56 @@ function render() {
   }
 }
 
+// ── Property slider ──────────────────────────────────────────────────────────
+let _sliderTimer = null;
+
+function updatePropSlider() {
+  if (selected?.type === 'node') {
+    const n = graph.nodes.find(n => n.id === selected.id);
+    if (!n) { propSlider.hidden = true; return; }
+    propLabel.textContent = 'Size';
+    const val = parseFloat(n.meta?.size);
+    propInput.value = isNaN(val) || val <= 0 ? 5 : Math.max(1, Math.min(10, val));
+    propValue.textContent = propInput.value;
+    propSlider.hidden = false;
+  } else if (selected?.type === 'edge') {
+    const e = graph.edges.find(e => e.id === selected.id);
+    if (!e) { propSlider.hidden = true; return; }
+    propLabel.textContent = 'Cost';
+    const val = parseFloat(e.meta?.cost);
+    propInput.value = isNaN(val) || val <= 0 ? 5 : Math.max(1, Math.min(10, val));
+    propValue.textContent = propInput.value;
+    propSlider.hidden = false;
+  } else {
+    propSlider.hidden = true;
+  }
+}
+
+function commitPropSlider() {
+  const val = propInput.value;
+  if (selected?.type === 'node') {
+    const n = graph.nodes.find(n => n.id === selected.id);
+    if (n) apiPost('/api/nodes', { id: n.id, meta: { ...(n.meta || {}), size: val } });
+  } else if (selected?.type === 'edge') {
+    const e = graph.edges.find(e => e.id === selected.id);
+    if (e) apiPost('/api/edges', { id: e.id, from: e.from, to: e.to, meta: { ...(e.meta || {}), cost: val } });
+  }
+}
+
+propInput.addEventListener('input', () => {
+  propValue.textContent = propInput.value;
+  // Live preview: mutate local graph state so render() reflects the change immediately
+  if (selected?.type === 'node') {
+    const n = graph.nodes.find(n => n.id === selected.id);
+    if (n) { n.meta = { ...(n.meta || {}), size: propInput.value }; kickSim(); render(); }
+  } else if (selected?.type === 'edge') {
+    const e = graph.edges.find(e => e.id === selected.id);
+    if (e) { e.meta = { ...(e.meta || {}), cost: propInput.value }; kickSim(); }
+  }
+  clearTimeout(_sliderTimer);
+  _sliderTimer = setTimeout(commitPropSlider, 300);
+});
+
 // ── Selection ────────────────────────────────────────────────────────────────
 function updatePinButton() {
   const isNode = selected?.type === 'node';
@@ -420,6 +474,7 @@ function doSelect(type, id) {
   selected = { type, id };
   btnDelete.disabled = false;
   updatePinButton();
+  updatePropSlider();
   render();
 }
 
@@ -434,6 +489,7 @@ function deselect() {
     selected = null;
     btnDelete.disabled = true;
     updatePinButton();
+    updatePropSlider();
     render();
   }
 }
@@ -565,6 +621,7 @@ function connectSSE() {
       if (!alive.has(id)) pinnedNodes.delete(id);
     }
     graph = incoming;
+    if (!_sliderTimer) updatePropSlider(); // refresh slider unless user is mid-drag
     if (paused) {
       render();
     } else {
