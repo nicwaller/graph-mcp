@@ -167,6 +167,11 @@ button.active {
   user-select: none;
   text-anchor: middle;
 }
+.edge text.cost-label {
+  font-size: 10px;
+  font-style: italic;
+  opacity: 0.7;
+}
 
 /* ── Label editor ────────────────────────────────────────────────────────── */
 .label-editor {

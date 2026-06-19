@@ -188,9 +188,12 @@ function render() {
     setA(hit,  { x1, y1, x2, y2 });
     setA(line, { x1, y1, x2, y2 });
 
-    const txt = e.meta?.label || '';
-    lbl.textContent = txt;
-    if (txt) setA(lbl, { x: (x1+x2)/2, y: (y1+y2)/2 - 8 });
+    const txt   = e.meta?.label || '';
+    const cost  = e.meta?.cost  != null ? e.meta.cost : '';
+    const shown = txt || (cost ? `(${cost})` : '');
+    lbl.textContent = shown;
+    lbl.classList.toggle('cost-label', !txt && !!cost);
+    if (shown) setA(lbl, { x: (x1+x2)/2, y: (y1+y2)/2 - 8 });
 
     g.classList.toggle('selected', selected?.type === 'edge' && selected?.id === e.id);
   }

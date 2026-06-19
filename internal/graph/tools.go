@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 
 	"mindmap/internal/mcp"
 )
@@ -26,7 +27,8 @@ var edgeSchema = json.RawMessage(`{
     "id":     {"type": "string", "description": "Unique edge identifier"},
     "from":   {"type": "string", "description": "Source node ID; required when action is set"},
     "to":     {"type": "string", "description": "Target node ID; required when action is set"},
-    "meta":   {"type": "object", "additionalProperties": {"type": "string"}, "description": "String key/value metadata; replaces existing metadata on set"}
+    "cost":   {"type": "number", "minimum": 0, "description": "Relationship cost or distance. Lower means more closely related (0.1 = very strong link, 1.0 = loose association, 10.0 = distant). Always provide this when creating an edge."},
+    "meta":   {"type": "object", "additionalProperties": {"type": "string"}, "description": "Additional string key/value metadata; replaces existing metadata on set"}
   }
 }`)
 
@@ -45,7 +47,7 @@ func RegisterTools(g *Graph, srv *mcp.Server) {
 			return handleNode(g, args)
 		})
 
-	srv.AddTool("edge", "Create, update, or delete a graph edge", edgeSchema,
+	srv.AddTool("edge", "Create, update, or delete a graph edge. Always supply a cost value when creating an edge to express how closely related the nodes are.", edgeSchema,
 		func(ctx context.Context, args map[string]json.RawMessage) (*mcp.ToolResult, error) {
 			return handleEdge(g, args)
 		})
@@ -101,6 +103,16 @@ func handleEdge(g *Graph, args map[string]json.RawMessage) (*mcp.ToolResult, err
 			if err := json.Unmarshal(raw, &meta); err != nil {
 				return errResult("invalid meta"), nil
 			}
+		}
+		if raw, ok := args["cost"]; ok {
+			var cost float64
+			if err := json.Unmarshal(raw, &cost); err != nil {
+				return errResult("cost must be a number"), nil
+			}
+			if meta == nil {
+				meta = make(map[string]string)
+			}
+			meta["cost"] = strconv.FormatFloat(cost, 'f', -1, 64)
 		}
 		g.SetEdge(id, from, to, meta)
 	case "delete":
