@@ -621,6 +621,7 @@ function connectSSE() {
     pinnedNodes.clear();
     for (const n of incoming.nodes) {
       if (n.meta?.pinned === 'true') pinnedNodes.add(n.id);
+      initPos(n.id); // ensure entry exists before setting pinned
       const p = pos.get(n.id);
       if (p) p.pinned = pinnedNodes.has(n.id);
     }
