@@ -3,7 +3,9 @@
 // ── Physics constants ────────────────────────────────────────────────────────
 const NODE_R   = 36;    // node circle radius (px)
 const EDGE_LEN = 180;   // ideal spring length
-const K_REP    = 9000;  // repulsion constant
+const K_REP    = 9000;  // node-node repulsion constant
+const K_EREP   = 3000;  // node-edge repulsion constant
+const EREP_R   = 160;   // influence radius for node-edge repulsion (px)
 const K_SPR    = 0.05;  // spring attraction constant
 const K_GRAV   = 0.008; // gravity toward center
 const DAMP     = 0.82;  // velocity damping per tick
@@ -111,6 +113,30 @@ function tick() {
     const ux = dx/d, uy = dy/d;
     if (fx.has(e.from)) { fx.set(e.from, fx.get(e.from) + f*ux); fy.set(e.from, fy.get(e.from) + f*uy); }
     if (fx.has(e.to))   { fx.set(e.to,   fx.get(e.to)   - f*ux); fy.set(e.to,   fy.get(e.to)   - f*uy); }
+  }
+
+  // Node-edge repulsion: push nodes away from edges they are not incident to.
+  // Finds the closest point on each edge segment and applies a repulsion force,
+  // preventing nodes from drifting across unrelated edges.
+  for (const e of graph.edges) {
+    const pa = pos.get(e.from), pb = pos.get(e.to);
+    if (!pa || !pb) continue;
+    const abx = pb.x - pa.x, aby = pb.y - pa.y;
+    const ab2 = abx*abx + aby*aby || 1e-4;
+
+    for (const n of nodes) {
+      if (n.id === e.from || n.id === e.to) continue; // incident — skip
+      const p = pos.get(n.id);
+      // Project p onto segment pa→pb, clamped to [0,1]
+      const t  = Math.max(0, Math.min(1, ((p.x-pa.x)*abx + (p.y-pa.y)*aby) / ab2));
+      let dx = p.x - (pa.x + t*abx);
+      let dy = p.y - (pa.y + t*aby);
+      const d = Math.sqrt(dx*dx + dy*dy) || 1;
+      if (d >= EREP_R) continue; // outside influence radius
+      const f = K_EREP / (d * d);
+      fx.set(n.id, fx.get(n.id) + f * dx/d);
+      fy.set(n.id, fy.get(n.id) + f * dy/d);
+    }
   }
 
   // Gravity toward canvas center
