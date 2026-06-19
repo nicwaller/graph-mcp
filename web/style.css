@@ -153,11 +153,17 @@ button.active {
   stroke-width: 2.5;
 }
 
-/* wider invisible hit area */
+/* wider invisible hit area — sole target for pointer events on the edge */
 .edge .hitarea {
   stroke: transparent;
   stroke-width: 16;
   fill: none;
+  cursor: pointer;
+}
+
+/* visible line never participates in hit testing so it can't cause hover flicker */
+.edge line:not(.hitarea) {
+  pointer-events: none;
 }
 
 /* Edge labels are shown as an HTML tooltip on hover */
