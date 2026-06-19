@@ -4,8 +4,8 @@
 const NODE_R   = 36;    // node circle radius (px)
 const EDGE_LEN = 180;   // ideal spring length
 const K_REP    = 9000;  // node-node repulsion constant
-const K_EREP   = 3000;  // node-edge repulsion constant
-const EREP_R   = 160;   // influence radius for node-edge repulsion (px)
+const K_EREP   = 600;   // node-edge repulsion constant
+const EREP_R   = 100;   // influence radius for node-edge repulsion (px)
 const K_SPR    = 0.05;  // spring attraction constant
 const K_GRAV   = 0.008; // gravity toward center
 const DAMP     = 0.82;  // velocity damping per tick
@@ -133,7 +133,10 @@ function tick() {
       let dy = p.y - (pa.y + t*aby);
       const d = Math.sqrt(dx*dx + dy*dy) || 1;
       if (d >= EREP_R) continue; // outside influence radius
-      const f = K_EREP / (d * d);
+      // Clamp effective distance to NODE_R so the force stays bounded
+      // even when a node starts very close to an edge line.
+      const dEff = Math.max(d, NODE_R);
+      const f = K_EREP / (dEff * dEff);
       fx.set(n.id, fx.get(n.id) + f * dx/d);
       fy.set(n.id, fy.get(n.id) + f * dy/d);
     }
