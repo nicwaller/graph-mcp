@@ -386,15 +386,22 @@ function render() {
     // ── Node label in top layer ──
     let lbl = layerLabels.querySelector(`[data-id="${CSS.escape(n.id)}"]`);
     if (!lbl) {
-      lbl = mksvg('text', {
-        class: 'node-label', 'data-id': n.id,
-        'text-anchor': 'middle', 'dominant-baseline': 'middle',
-        'pointer-events': 'none',
-      });
+      lbl = mksvg('foreignObject', { 'data-id': n.id, 'pointer-events': 'none' });
+      const div = document.createElement('div');
+      div.className = 'node-label';
+      lbl.appendChild(div);
       layerLabels.append(lbl);
     }
-    setA(lbl, { x: p.x.toFixed(1), y: p.y.toFixed(1) });
-    lbl.textContent = truncate(nodeLabel(n));
+    const r = nodeRadius(n);
+    const fw = Math.max(r * 2.4, 70);
+    const fh = Math.max(r * 2.4, 50);
+    setA(lbl, {
+      x: (p.x - fw / 2).toFixed(1),
+      y: (p.y - fh / 2).toFixed(1),
+      width: fw.toFixed(1),
+      height: fh.toFixed(1),
+    });
+    lbl.querySelector('div').textContent = nodeLabel(n);
   }
 }
 
