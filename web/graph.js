@@ -59,6 +59,14 @@ function initPos(id) {
   pos.set(id, { x: w/2 + Math.cos(θ)*r, y: h/2 + Math.sin(θ)*r, vx: 0, vy: 0, pinned: false });
 }
 
+// ── Edge ideal length ────────────────────────────────────────────────────────
+// cost 0.1 → ~60 px (very close), cost 1.0 → EDGE_LEN, cost 10 → capped at 500 px
+function idealEdgeLen(e) {
+  const cost = parseFloat(e.meta?.cost);
+  if (isNaN(cost) || cost <= 0) return EDGE_LEN;
+  return Math.max(60, Math.min(500, cost * EDGE_LEN));
+}
+
 // ── Physics simulation ───────────────────────────────────────────────────────
 let simEnergy = Infinity;
 let simIdle   = 0;
@@ -93,13 +101,13 @@ function tick() {
     }
   }
 
-  // Spring attraction along edges
+  // Spring attraction along edges — length scales with cost
   for (const e of graph.edges) {
     const pa = pos.get(e.from), pb = pos.get(e.to);
     if (!pa || !pb) continue;
     const dx = pb.x - pa.x, dy = pb.y - pa.y;
     const d  = Math.sqrt(dx*dx + dy*dy) || 1;
-    const f  = (d - EDGE_LEN) * K_SPR;
+    const f  = (d - idealEdgeLen(e)) * K_SPR;
     const ux = dx/d, uy = dy/d;
     if (fx.has(e.from)) { fx.set(e.from, fx.get(e.from) + f*ux); fy.set(e.from, fy.get(e.from) + f*uy); }
     if (fx.has(e.to))   { fx.set(e.to,   fx.get(e.to)   - f*ux); fy.set(e.to,   fy.get(e.to)   - f*uy); }
