@@ -617,8 +617,12 @@ function connectSSE() {
     for (const id of pos.keys()) {
       if (!alive.has(id)) pos.delete(id);
     }
-    for (const id of pinnedNodes) {
-      if (!alive.has(id)) pinnedNodes.delete(id);
+    // Sync pin state from server-side meta
+    pinnedNodes.clear();
+    for (const n of incoming.nodes) {
+      if (n.meta?.pinned === 'true') pinnedNodes.add(n.id);
+      const p = pos.get(n.id);
+      if (p) p.pinned = pinnedNodes.has(n.id);
     }
     graph = incoming;
     if (!_sliderTimer) updatePropSlider(); // refresh slider unless user is mid-drag
@@ -663,16 +667,22 @@ btnDelete.addEventListener('click', () => {
 
 btnPin.addEventListener('click', () => {
   if (!selected || selected.type !== 'node') return;
-  const id = selected.id;
-  const p  = pos.get(id);
-  if (pinnedNodes.has(id)) {
+  const id   = selected.id;
+  const p    = pos.get(id);
+  const node = graph.nodes.find(n => n.id === id);
+  if (!node) return;
+  const nowPinned = !pinnedNodes.has(id);
+  if (nowPinned) {
+    pinnedNodes.add(id);
+    if (p) p.pinned = true;
+  } else {
     pinnedNodes.delete(id);
     if (p) { p.pinned = false; p.vx = 0; p.vy = 0; }
     kickSim();
-  } else {
-    pinnedNodes.add(id);
-    if (p) p.pinned = true;
   }
+  const meta = { ...(node.meta || {}) };
+  if (nowPinned) meta.pinned = 'true'; else delete meta.pinned;
+  apiPost('/api/nodes', { id, meta });
   updatePinButton();
   render();
 });
