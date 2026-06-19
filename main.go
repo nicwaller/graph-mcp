@@ -11,6 +11,8 @@ import (
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+
+	"mindmap/internal/mcp"
 )
 
 func main() {
@@ -22,6 +24,10 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
+	mcpSrv := mcp.New("mindmap", "0.1.0")
+
+	sseT := mcp.NewSSETransport()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		log.Info().Str("method", r.Method).Str("path", r.URL.Path).Msg("request received")
@@ -29,6 +35,8 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("Hello World"))
 	})
+	mux.Handle("/sse", sseT.HandleSSE())
+	mux.Handle("/message", sseT.HandlePost())
 
 	server := &http.Server{
 		Addr:    ":8080",
@@ -41,6 +49,18 @@ func main() {
 	}
 
 	go func() {
+		if err := mcpSrv.Serve(ctx, sseT); err != nil && err != context.Canceled {
+			log.Error().Err(err).Msg("SSE transport error")
+		}
+	}()
+
+	go func() {
+		if err := mcpSrv.Serve(ctx, mcp.NewStdioTransport()); err != nil && err != context.Canceled {
+			log.Error().Err(err).Msg("stdio transport error")
+		}
+	}()
+
+	go func() {
 		log.Info().Msg("starting server on :8080")
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Error().Err(err).Msg("server error")
@@ -50,8 +70,8 @@ func main() {
 	<-ctx.Done()
 	log.Info().Msg("shutdown signal received")
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer shutdownCancel()
 
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		log.Error().Err(err).Msg("graceful shutdown failed")
