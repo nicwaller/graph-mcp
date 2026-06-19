@@ -9,6 +9,8 @@ const K_EREP   = 600;   // node-edge repulsion constant
 const EREP_R   = 100;   // influence radius for node-edge repulsion (px)
 const K_SPR    = 0.05;  // spring attraction constant
 const K_GRAV   = 0.008; // gravity toward center
+const K_WALL   = 8000;  // wall repulsion constant
+const WALL_R   = 120;   // wall influence radius (px)
 const DAMP     = 0.82;  // velocity damping per tick
 const SETTLE   = 0.08;  // kinetic energy threshold to stop
 const IDLE_MAX = 200;   // extra ticks after settling
@@ -19,6 +21,7 @@ const pos = new Map(); // nodeId → { x, y, vx, vy, pinned }
 let selected = null;   // { type: 'node'|'edge', id } | null
 let edgeMode = null;   // null | 'waiting' | sourceNodeId string
 let paused   = false;
+let gravity  = true;
 
 // ── Element references ───────────────────────────────────────────────────────
 const svgEl       = document.getElementById('canvas');
@@ -27,6 +30,7 @@ const layerNodes  = document.getElementById('nodes-layer');
 const layerLabels = document.getElementById('labels-layer');
 const btnDelete   = document.getElementById('btn-delete');
 const btnPause    = document.getElementById('btn-pause');
+const btnGravity  = document.getElementById('btn-gravity');
 const hintEl      = document.getElementById('hint');
 const statusDot   = document.getElementById('conn-status');
 const edgeTooltip = document.getElementById('edge-tooltip');
@@ -188,12 +192,27 @@ function tick() {
     }
   }
 
-  // Gravity toward canvas center
-  const cx = w/2, cy = h/2;
-  for (const n of nodes) {
-    const p = pos.get(n.id);
-    fx.set(n.id, fx.get(n.id) + (cx - p.x) * K_GRAV);
-    fy.set(n.id, fy.get(n.id) + (cy - p.y) * K_GRAV);
+  // Gravity toward canvas center — or wall repulsion to spread nodes out
+  if (gravity) {
+    const cx = w/2, cy = h/2;
+    for (const n of nodes) {
+      const p = pos.get(n.id);
+      fx.set(n.id, fx.get(n.id) + (cx - p.x) * K_GRAV);
+      fy.set(n.id, fy.get(n.id) + (cy - p.y) * K_GRAV);
+    }
+  } else {
+    for (const n of nodes) {
+      const p = pos.get(n.id);
+      const r = nodeRadius(n);
+      const dl = Math.max(p.x - r,     1);
+      const dr = Math.max(w - p.x - r, 1);
+      const dt = Math.max(p.y - r,     1);
+      const db = Math.max(h - p.y - r, 1);
+      if (dl < WALL_R) fx.set(n.id, fx.get(n.id) + K_WALL / (dl * dl));
+      if (dr < WALL_R) fx.set(n.id, fx.get(n.id) - K_WALL / (dr * dr));
+      if (dt < WALL_R) fy.set(n.id, fy.get(n.id) + K_WALL / (dt * dt));
+      if (db < WALL_R) fy.set(n.id, fy.get(n.id) - K_WALL / (db * db));
+    }
   }
 
   // Integrate velocities and positions
@@ -545,6 +564,12 @@ btnPause.addEventListener('click', () => {
   btnPause.textContent = paused ? 'Resume' : 'Pause';
   btnPause.classList.toggle('active', paused);
   if (!paused) kickSim();
+});
+
+btnGravity.addEventListener('click', () => {
+  gravity = !gravity;
+  btnGravity.classList.toggle('active', gravity);
+  kickSim();
 });
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
