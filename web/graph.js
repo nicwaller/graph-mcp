@@ -9,8 +9,7 @@ const K_EREP   = 600;   // node-edge repulsion constant
 const EREP_R   = 100;   // influence radius for node-edge repulsion (px)
 const K_SPR    = 0.05;  // spring attraction constant
 const K_GRAV   = 0.008; // gravity toward center
-const K_WALL   = 8000;  // wall repulsion constant
-const WALL_R   = 120;   // wall influence radius (px)
+const K_WALL   = 22000; // wall repulsion constant (always-on, 1/d²)
 const DAMP     = 0.82;  // velocity damping per tick
 const SETTLE   = 0.08;  // kinetic energy threshold to stop
 const IDLE_MAX = 200;   // extra ticks after settling
@@ -208,10 +207,8 @@ function tick() {
       const dr = Math.max(w - p.x - r, 1);
       const dt = Math.max(p.y - r,     1);
       const db = Math.max(h - p.y - r, 1);
-      if (dl < WALL_R) fx.set(n.id, fx.get(n.id) + K_WALL / (dl * dl));
-      if (dr < WALL_R) fx.set(n.id, fx.get(n.id) - K_WALL / (dr * dr));
-      if (dt < WALL_R) fy.set(n.id, fy.get(n.id) + K_WALL / (dt * dt));
-      if (db < WALL_R) fy.set(n.id, fy.get(n.id) - K_WALL / (db * db));
+      fx.set(n.id, fx.get(n.id) + K_WALL / (dl * dl) - K_WALL / (dr * dr));
+      fy.set(n.id, fy.get(n.id) + K_WALL / (dt * dt) - K_WALL / (db * db));
     }
   }
 
@@ -224,6 +221,12 @@ function tick() {
     p.vy = (p.vy + fy.get(n.id)) * DAMP;
     p.x += p.vx;
     p.y += p.vy;
+    // Hard bounds — nodes can never escape the canvas
+    const nr = nodeRadius(n);
+    if (p.x < nr)     { p.x = nr;     p.vx = 0; }
+    if (p.x > w - nr) { p.x = w - nr; p.vx = 0; }
+    if (p.y < nr)     { p.y = nr;     p.vy = 0; }
+    if (p.y > h - nr) { p.y = h - nr; p.vy = 0; }
     simEnergy += p.vx*p.vx + p.vy*p.vy;
   }
 }
