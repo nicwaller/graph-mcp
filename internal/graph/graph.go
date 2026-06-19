@@ -2,6 +2,8 @@ package graph
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"sync"
 )
 
@@ -114,6 +116,43 @@ func (g *Graph) SubscribeWithSnapshot() (Snapshot, <-chan []byte, func()) {
 		}
 	}
 	return snap, ch, cancel
+}
+
+// Save writes the current graph snapshot to path as JSON.
+func (g *Graph) Save(path string) error {
+	g.mu.RLock()
+	snap := g.snapshot()
+	g.mu.RUnlock()
+	data, err := json.MarshalIndent(snap, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
+}
+
+// Load reads a previously saved snapshot from path and populates the graph.
+// Does not broadcast; intended for use before any subscribers are registered.
+func (g *Graph) Load(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var snap Snapshot
+	if err := json.Unmarshal(data, &snap); err != nil {
+		return err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, n := range snap.Nodes {
+		g.nodes[n.ID] = n
+	}
+	for _, e := range snap.Edges {
+		g.edges[e.ID] = e
+	}
+	return nil
 }
 
 // broadcast sends the current graph state to all subscribers.

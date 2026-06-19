@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -20,8 +22,9 @@ import (
 
 func main() {
 	smokeTest := flag.Bool("smoke-test", false, "run smoke test and exit after setup")
-	mcpAddr   := flag.String("mcp-addr", ":9090", "TCP address for MCP listener")
-	webDir    := flag.String("web-dir", "web", "directory containing static web files")
+	mcpAddr := flag.String("mcp-addr", ":9090", "TCP address for MCP listener")
+	webDir := flag.String("web-dir", "web", "directory containing static web files")
+	cacheFile := flag.String("cache-file", defaultCacheFile(), "path to persist graph state")
 	flag.Parse()
 
 	log.Logger = zerolog.New(os.Stderr).With().Timestamp().Logger()
@@ -32,6 +35,11 @@ func main() {
 	mcpSrv := mcp.New("mindmap", "0.1.0")
 
 	g := graph.New()
+	if err := g.Load(*cacheFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Warn().Err(err).Str("path", *cacheFile).Msg("could not load cached graph")
+	} else if err == nil {
+		log.Info().Str("path", *cacheFile).Msg("loaded cached graph")
+	}
 	graph.RegisterTools(g, mcpSrv)
 
 	sseT := mcp.NewSSETransport()
@@ -151,6 +159,37 @@ func main() {
 		}
 	}()
 
+	// Persist graph changes to disk, debounced to avoid hammering on burst updates.
+	_, persistCh, cancelPersist := g.SubscribeWithSnapshot()
+	go func() {
+		defer cancelPersist()
+		var pending <-chan time.Time
+		dirty := false
+		for {
+			select {
+			case <-ctx.Done():
+				if dirty {
+					if err := g.Save(*cacheFile); err != nil {
+						log.Error().Err(err).Msg("final graph save failed")
+					}
+				}
+				return
+			case _, ok := <-persistCh:
+				if !ok {
+					return
+				}
+				dirty = true
+				pending = time.After(300 * time.Millisecond)
+			case <-pending:
+				pending = nil
+				if err := g.Save(*cacheFile); err != nil {
+					log.Error().Err(err).Msg("graph save failed")
+				}
+				dirty = false
+			}
+		}
+	}()
+
 	go func() {
 		if err := mcpSrv.Serve(ctx, sseT); err != nil && err != context.Canceled {
 			log.Error().Err(err).Msg("SSE transport error")
@@ -182,4 +221,12 @@ func main() {
 	} else {
 		log.Info().Msg("server shutdown complete")
 	}
+}
+
+func defaultCacheFile() string {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		dir = "."
+	}
+	return filepath.Join(dir, "mindmap", "graph.json")
 }
