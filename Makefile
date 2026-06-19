@@ -2,4 +2,4 @@
 
 build:
 	mkdir -p build
-	go build -o build/mindmap .
+	go build -o build/mindmap ./cmd/mindmap

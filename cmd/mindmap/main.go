@@ -17,6 +17,7 @@ import (
 
 func main() {
 	smokeTest := flag.Bool("smoke-test", false, "run smoke test and exit after setup")
+	mcpAddr := flag.String("mcp-addr", ":9090", "TCP address for MCP listener")
 	flag.Parse()
 
 	log.Logger = zerolog.New(os.Stderr).With().Timestamp().Logger()
@@ -55,8 +56,9 @@ func main() {
 	}()
 
 	go func() {
-		if err := mcpSrv.Serve(ctx, mcp.NewStdioTransport()); err != nil && err != context.Canceled {
-			log.Error().Err(err).Msg("stdio transport error")
+		log.Info().Str("addr", *mcpAddr).Msg("starting MCP TCP listener")
+		if err := mcpSrv.Serve(ctx, mcp.NewTCPTransport(*mcpAddr)); err != nil && err != context.Canceled {
+			log.Error().Err(err).Msg("MCP TCP transport error")
 		}
 	}()
 
