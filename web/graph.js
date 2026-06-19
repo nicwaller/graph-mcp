@@ -2,7 +2,9 @@
 
 // ── Physics constants ────────────────────────────────────────────────────────
 const NODE_R   = 36;    // node circle radius (px)
-const EDGE_LEN = 180;   // ideal spring length
+const EDGE_LEN     = 180;   // fallback ideal length (no costs set)
+const EDGE_LEN_MIN = 80;    // ideal length for lowest-cost edge
+const EDGE_LEN_MAX = 360;   // ideal length for highest-cost edge
 const K_REP    = 9000;  // node-node repulsion constant
 const K_COLOUR = 2000;  // max extra force from colour similarity (repel) / dissimilarity (attract)
 const K_EREP   = 600;   // node-edge repulsion constant
@@ -94,11 +96,13 @@ function initPos(id) {
 }
 
 // ── Edge ideal length ────────────────────────────────────────────────────────
-// cost 0.1 → ~60 px (very close), cost 1.0 → EDGE_LEN, cost 10 → capped at 500 px
-function idealEdgeLen(e) {
+// Normalised against the graph's actual cost range so relative differences
+// drive layout, not absolute values.
+function idealEdgeLen(e, minCost, maxCost) {
   const cost = parseFloat(e.meta?.cost);
-  if (isNaN(cost) || cost <= 0) return EDGE_LEN;
-  return Math.max(60, Math.min(500, cost * EDGE_LEN));
+  if (isNaN(cost) || cost <= 0 || maxCost <= minCost) return EDGE_LEN;
+  const t = (cost - minCost) / (maxCost - minCost); // 0 = closest, 1 = farthest
+  return EDGE_LEN_MIN + t * (EDGE_LEN_MAX - EDGE_LEN_MIN);
 }
 
 // ── Physics simulation ───────────────────────────────────────────────────────
@@ -149,13 +153,18 @@ function tick() {
     }
   }
 
-  // Spring attraction along edges — length scales with cost
+  // Normalise edge costs across the whole graph so relative differences drive layout
+  const allCosts = graph.edges.map(e => parseFloat(e.meta?.cost)).filter(c => isFinite(c) && c > 0);
+  const minCost  = allCosts.length ? Math.min(...allCosts) : 1;
+  const maxCost  = allCosts.length ? Math.max(...allCosts) : 1;
+
+  // Spring attraction along edges — length scales with relative cost
   for (const e of graph.edges) {
     const pa = pos.get(e.from), pb = pos.get(e.to);
     if (!pa || !pb) continue;
     const dx = pb.x - pa.x, dy = pb.y - pa.y;
     const d  = Math.sqrt(dx*dx + dy*dy) || 1;
-    const f  = (d - idealEdgeLen(e)) * K_SPR;
+    const f  = (d - idealEdgeLen(e, minCost, maxCost)) * K_SPR;
     const ux = dx/d, uy = dy/d;
     if (fx.has(e.from)) { fx.set(e.from, fx.get(e.from) + f*ux); fy.set(e.from, fy.get(e.from) + f*uy); }
     if (fx.has(e.to))   { fx.set(e.to,   fx.get(e.to)   - f*ux); fy.set(e.to,   fy.get(e.to)   - f*uy); }
