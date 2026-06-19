@@ -99,8 +99,16 @@ function hint(msg) {
 }
 
 // ── Position management ──────────────────────────────────────────────────────
-function initPos(id) {
+function initPos(nodeOrId) {
+  const id   = typeof nodeOrId === 'string' ? nodeOrId : nodeOrId.id;
+  const meta = typeof nodeOrId === 'object' ? nodeOrId.meta : null;
   if (pos.has(id)) return;
+  const savedX = parseFloat(meta?.x);
+  const savedY = parseFloat(meta?.y);
+  if (isFinite(savedX) && isFinite(savedY)) {
+    pos.set(id, { x: savedX, y: savedY, vx: 0, vy: 0, pinned: false });
+    return;
+  }
   const w = svgEl.clientWidth  || 800;
   const h = svgEl.clientHeight || 600;
   const θ = Math.random() * Math.PI * 2;
@@ -129,7 +137,7 @@ function tick() {
 
   const w  = svgEl.clientWidth  || 800;
   const h  = svgEl.clientHeight || 600;
-  for (const n of nodes) initPos(n.id);
+  for (const n of nodes) initPos(n);
 
   // Refresh node size stats so nodeRadius() normalises against the current graph
   const allSizes = nodes.map(n => parseFloat(n.meta?.size)).filter(s => isFinite(s) && s > 0);
@@ -537,6 +545,10 @@ function makeDraggable(g, nodeId) {
     const onUp = () => {
       p.pinned = pinnedNodes.has(nodeId); // restore persistent pin; clear if not pinned
       p.vx = 0; p.vy = 0;
+      if (p.pinned) {
+        const node = graph.nodes.find(n => n.id === nodeId);
+        if (node) apiPost('/api/nodes', { id: nodeId, meta: { ...(node.meta || {}), x: String(Math.round(p.x)), y: String(Math.round(p.y)) } });
+      }
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup',   onUp);
     };
@@ -621,7 +633,7 @@ function connectSSE() {
     pinnedNodes.clear();
     for (const n of incoming.nodes) {
       if (n.meta?.pinned === 'true') pinnedNodes.add(n.id);
-      initPos(n.id); // ensure entry exists before setting pinned
+      initPos(n); // ensure entry exists (seeds from meta.x/y if present)
       const p = pos.get(n.id);
       if (p) p.pinned = pinnedNodes.has(n.id);
     }
@@ -682,7 +694,14 @@ btnPin.addEventListener('click', () => {
     kickSim();
   }
   const meta = { ...(node.meta || {}) };
-  if (nowPinned) meta.pinned = 'true'; else delete meta.pinned;
+  if (nowPinned) {
+    meta.pinned = 'true';
+    if (p) { meta.x = String(Math.round(p.x)); meta.y = String(Math.round(p.y)); }
+  } else {
+    delete meta.pinned;
+    delete meta.x;
+    delete meta.y;
+  }
   apiPost('/api/nodes', { id, meta });
   updatePinButton();
   render();
