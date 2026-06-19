@@ -8,7 +8,7 @@ const EDGE_LEN     = 180;   // fallback ideal length (no costs set)
 const EDGE_LEN_MIN = 80;    // ideal length for lowest-cost edge
 const EDGE_LEN_MAX = 360;   // ideal length for highest-cost edge
 const K_REP    = 9000;  // node-node repulsion constant (center-to-center, long range)
-const K_SEP    = 12;    // anti-overlap force per pixel of surface penetration
+const K_SEP    = 1.5;   // anti-overlap force per pixel of surface penetration
 const K_COLOUR = 2000;  // max extra force from colour similarity (repel) / dissimilarity (attract)
 const K_EREP   = 600;   // node-edge repulsion constant
 const EREP_R   = 100;   // influence radius for node-edge repulsion (px)
@@ -152,8 +152,8 @@ function tick() {
       fx.set(nodes[j].id, fx.get(nodes[j].id) + repF*ux);
       fy.set(nodes[j].id, fy.get(nodes[j].id) + repF*uy);
 
-      // Anti-overlap: strong linear force when surfaces are within 8px of touching
-      const minDist = nodeRadius(nodes[i]) + nodeRadius(nodes[j]) + 8;
+      // Anti-overlap: linear force proportional to actual surface penetration depth
+      const minDist = nodeRadius(nodes[i]) + nodeRadius(nodes[j]);
       const penetration = minDist - d;
       if (penetration > 0) {
         const sepF = K_SEP * penetration;
