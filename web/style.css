@@ -164,6 +164,10 @@ button.active {
   stroke-width: 3;
   fill: var(--node-fill-src);
 }
+.node.pinned circle {
+  stroke-dasharray: 6 3;
+  stroke-width: 3.5;
+}
 
 /* Node labels live in #labels-layer as foreignObject > div, always on top */
 .node-label {

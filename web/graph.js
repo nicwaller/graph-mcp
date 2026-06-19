@@ -26,6 +26,7 @@ let _maxNodeSize = NaN;
 let selected = null;   // { type: 'node'|'edge', id } | null
 let edgeMode = null;   // null | 'waiting' | sourceNodeId string
 let paused   = false;
+const pinnedNodes = new Set(); // nodeIds permanently anchored against physics
 
 // ── Element references ───────────────────────────────────────────────────────
 const svgEl       = document.getElementById('canvas');
@@ -33,6 +34,7 @@ const layerEdges  = document.getElementById('edges-layer');
 const layerNodes  = document.getElementById('nodes-layer');
 const layerLabels = document.getElementById('labels-layer');
 const btnDelete   = document.getElementById('btn-delete');
+const btnPin      = document.getElementById('btn-pin');
 const btnPause    = document.getElementById('btn-pause');
 const hintEl      = document.getElementById('hint');
 const statusDot   = document.getElementById('conn-status');
@@ -382,6 +384,7 @@ function render() {
     g.setAttribute('transform', `translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`);
     g.classList.toggle('selected',    selected?.type === 'node' && selected?.id === n.id);
     g.classList.toggle('edge-source', edgeMode === n.id);
+    g.classList.toggle('pinned',      pinnedNodes.has(n.id));
 
     // ── Node label in top layer ──
     let lbl = layerLabels.querySelector(`[data-id="${CSS.escape(n.id)}"]`);
@@ -406,9 +409,17 @@ function render() {
 }
 
 // ── Selection ────────────────────────────────────────────────────────────────
+function updatePinButton() {
+  const isNode = selected?.type === 'node';
+  btnPin.disabled = !isNode;
+  btnPin.textContent = isNode && pinnedNodes.has(selected.id) ? 'Unpin' : 'Pin';
+  btnPin.classList.toggle('active', isNode && pinnedNodes.has(selected.id));
+}
+
 function doSelect(type, id) {
   selected = { type, id };
   btnDelete.disabled = false;
+  updatePinButton();
   render();
 }
 
@@ -422,6 +433,7 @@ function deselect() {
   if (selected) {
     selected = null;
     btnDelete.disabled = true;
+    updatePinButton();
     render();
   }
 }
@@ -467,7 +479,7 @@ function makeDraggable(g, nodeId) {
       render();
     };
     const onUp = () => {
-      p.pinned = false;
+      p.pinned = pinnedNodes.has(nodeId); // restore persistent pin; clear if not pinned
       p.vx = 0; p.vy = 0;
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup',   onUp);
@@ -549,6 +561,9 @@ function connectSSE() {
     for (const id of pos.keys()) {
       if (!alive.has(id)) pos.delete(id);
     }
+    for (const id of pinnedNodes) {
+      if (!alive.has(id)) pinnedNodes.delete(id);
+    }
     graph = incoming;
     if (paused) {
       render();
@@ -587,6 +602,22 @@ btnDelete.addEventListener('click', () => {
   }
   selected = null;
   btnDelete.disabled = true;
+});
+
+btnPin.addEventListener('click', () => {
+  if (!selected || selected.type !== 'node') return;
+  const id = selected.id;
+  const p  = pos.get(id);
+  if (pinnedNodes.has(id)) {
+    pinnedNodes.delete(id);
+    if (p) { p.pinned = false; p.vx = 0; p.vy = 0; }
+    kickSim();
+  } else {
+    pinnedNodes.add(id);
+    if (p) p.pinned = true;
+  }
+  updatePinButton();
+  render();
 });
 
 btnPause.addEventListener('click', () => {
