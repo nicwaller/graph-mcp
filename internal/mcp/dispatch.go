@@ -44,6 +44,8 @@ func (s *Server) dispatch(ctx context.Context, method string, params json.RawMes
 		return s.doResourcesList()
 	case "resources/read":
 		return s.doResourcesRead(ctx, params)
+	case "resources/subscribe", "resources/unsubscribe":
+		return struct{}{}, nil
 	case "prompts/list":
 		return s.doPromptsList()
 	case "prompts/get":
@@ -62,7 +64,7 @@ func (s *Server) doInitialize(_ context.Context, params json.RawMessage) (any, *
 		ProtocolVersion: protocolVersion,
 		Capabilities: ServerCapabilities{
 			Tools:     &struct{}{},
-			Resources: &struct{}{},
+			Resources: &ResourceCapability{Subscribe: true},
 			Prompts:   &struct{}{},
 		},
 		ServerInfo: ServerInfo{Name: s.name, Version: s.version},

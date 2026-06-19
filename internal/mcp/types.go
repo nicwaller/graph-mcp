@@ -15,9 +15,14 @@ type ClientInfo struct {
 }
 
 type ServerCapabilities struct {
-	Tools     *struct{} `json:"tools,omitempty"`
-	Resources *struct{} `json:"resources,omitempty"`
-	Prompts   *struct{} `json:"prompts,omitempty"`
+	Tools     *struct{}            `json:"tools,omitempty"`
+	Resources *ResourceCapability  `json:"resources,omitempty"`
+	Prompts   *struct{}            `json:"prompts,omitempty"`
+}
+
+type ResourceCapability struct {
+	Subscribe   bool `json:"subscribe,omitempty"`
+	ListChanged bool `json:"listChanged,omitempty"`
 }
 
 type ClientCapabilities struct{}

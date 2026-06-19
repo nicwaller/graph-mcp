@@ -17,7 +17,7 @@ func NewTCPTransport(addr string) *TCPTransport {
 	return &TCPTransport{addr: addr}
 }
 
-func (t *TCPTransport) Serve(ctx context.Context, h MessageHandler) error {
+func (t *TCPTransport) Serve(ctx context.Context, h MessageHandler, sub NotifySubscriber) error {
 	ln, err := net.Listen("tcp", t.addr)
 	if err != nil {
 		return err
@@ -37,28 +37,50 @@ func (t *TCPTransport) Serve(ctx context.Context, h MessageHandler) error {
 			}
 			return err
 		}
-		go serveTCPConn(ctx, conn, h)
+		go serveTCPConn(ctx, conn, h, sub)
 	}
 }
 
-func serveTCPConn(ctx context.Context, conn net.Conn, h MessageHandler) {
+func serveTCPConn(ctx context.Context, conn net.Conn, h MessageHandler, sub NotifySubscriber) {
 	defer conn.Close()
+
+	notifyCh, unsub := sub()
+	defer unsub()
 
 	go func() {
 		<-ctx.Done()
 		conn.Close()
 	}()
 
-	scanner := bufio.NewScanner(conn)
-	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
-
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		if len(line) == 0 {
-			continue
+	lines := make(chan []byte)
+	go func() {
+		defer close(lines)
+		scanner := bufio.NewScanner(conn)
+		scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
+		for scanner.Scan() {
+			line := make([]byte, len(scanner.Bytes()))
+			copy(line, scanner.Bytes())
+			lines <- line
 		}
-		if resp := h(ctx, line); resp != nil {
-			fmt.Fprintf(conn, "%s\n", resp)
+	}()
+
+	for {
+		select {
+		case line, ok := <-lines:
+			if !ok {
+				return
+			}
+			if len(line) == 0 {
+				continue
+			}
+			if resp := h(ctx, line); resp != nil {
+				fmt.Fprintf(conn, "%s\n", resp)
+			}
+		case msg, ok := <-notifyCh:
+			if !ok {
+				return
+			}
+			fmt.Fprintf(conn, "%s\n", msg)
 		}
 	}
 }

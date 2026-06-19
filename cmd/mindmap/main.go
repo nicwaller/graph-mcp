@@ -134,6 +134,23 @@ func main() {
 		return
 	}
 
+	// Forward graph mutations to connected MCP clients as resource-update notifications.
+	_, graphChanges, cancelGraphSub := g.SubscribeWithSnapshot()
+	go func() {
+		defer cancelGraphSub()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case _, ok := <-graphChanges:
+				if !ok {
+					return
+				}
+				mcpSrv.NotifyResourceUpdated("graph://state")
+			}
+		}
+	}()
+
 	go func() {
 		if err := mcpSrv.Serve(ctx, sseT); err != nil && err != context.Canceled {
 			log.Error().Err(err).Msg("SSE transport error")

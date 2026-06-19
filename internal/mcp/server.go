@@ -15,6 +15,11 @@ type Server struct {
 	tools     []toolEntry
 	resources []resourceEntry
 	prompts   []promptEntry
+
+	// notification fan-out: each active connection holds one channel
+	notifyMu   sync.Mutex
+	notifySubs map[int]chan []byte
+	nextSubID  int
 }
 
 type toolEntry struct {
@@ -43,7 +48,50 @@ type PromptHandler func(ctx context.Context, args map[string]string) (*PromptRes
 
 // New creates a new MCP server with the given name and version.
 func New(name, version string) *Server {
-	return &Server{name: name, version: version}
+	return &Server{
+		name:       name,
+		version:    version,
+		notifySubs: make(map[int]chan []byte),
+	}
+}
+
+// subscribeNotify registers a new notification receiver for one connection.
+// The caller must invoke the returned cancel func when the connection closes.
+func (s *Server) subscribeNotify() (<-chan []byte, func()) {
+	ch := make(chan []byte, 8)
+	s.notifyMu.Lock()
+	id := s.nextSubID
+	s.nextSubID++
+	s.notifySubs[id] = ch
+	s.notifyMu.Unlock()
+	return ch, func() {
+		s.notifyMu.Lock()
+		delete(s.notifySubs, id)
+		close(ch)
+		s.notifyMu.Unlock()
+	}
+}
+
+// NotifyResourceUpdated broadcasts a notifications/resources/updated message to
+// every currently connected MCP client, regardless of transport.
+func (s *Server) NotifyResourceUpdated(uri string) {
+	type params struct {
+		URI string `json:"uri"`
+	}
+	msg, _ := json.Marshal(struct {
+		JSONRPC string `json:"jsonrpc"`
+		Method  string `json:"method"`
+		Params  params `json:"params"`
+	}{"2.0", "notifications/resources/updated", params{URI: uri}})
+
+	s.notifyMu.Lock()
+	defer s.notifyMu.Unlock()
+	for _, ch := range s.notifySubs {
+		select {
+		case ch <- msg:
+		default: // drop if subscriber is slow
+		}
+	}
 }
 
 // AddTool registers a tool with the server.
@@ -78,5 +126,5 @@ func (s *Server) AddPrompt(name, description string, arguments []PromptArgument,
 
 // Serve blocks until ctx is cancelled, dispatching messages from t.
 func (s *Server) Serve(ctx context.Context, t Transport) error {
-	return t.Serve(ctx, s.handle)
+	return t.Serve(ctx, s.handle, s.subscribeNotify)
 }

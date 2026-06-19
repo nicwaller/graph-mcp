@@ -20,6 +20,7 @@ type SSETransport struct {
 	mu       sync.RWMutex
 	sessions map[string]*sseSession
 	handler  MessageHandler
+	sub      NotifySubscriber
 }
 
 func NewSSETransport() *SSETransport {
@@ -28,9 +29,10 @@ func NewSSETransport() *SSETransport {
 	}
 }
 
-func (t *SSETransport) Serve(ctx context.Context, h MessageHandler) error {
+func (t *SSETransport) Serve(ctx context.Context, h MessageHandler, sub NotifySubscriber) error {
 	t.mu.Lock()
 	t.handler = h
+	t.sub = sub
 	t.mu.Unlock()
 	<-ctx.Done()
 	return ctx.Err()
@@ -59,6 +61,19 @@ func (t *SSETransport) HandleSSE() http.HandlerFunc {
 			t.mu.Unlock()
 		}()
 
+		// Subscribe to server notifications for this session
+		t.mu.RLock()
+		sub := t.sub
+		t.mu.RUnlock()
+		var notifyCh <-chan []byte
+		if sub != nil {
+			var unsub func()
+			notifyCh, unsub = sub()
+			defer unsub()
+		} else {
+			notifyCh = make(chan []byte) // never fires
+		}
+
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Connection", "keep-alive")
@@ -72,6 +87,12 @@ func (t *SSETransport) HandleSSE() http.HandlerFunc {
 			case <-r.Context().Done():
 				return
 			case msg, ok := <-ch:
+				if !ok {
+					return
+				}
+				fmt.Fprintf(w, "event: message\ndata: %s\n\n", msg)
+				flusher.Flush()
+			case msg, ok := <-notifyCh:
 				if !ok {
 					return
 				}

@@ -14,7 +14,10 @@ func NewStdioTransport() *StdioTransport {
 	return &StdioTransport{}
 }
 
-func (t *StdioTransport) Serve(ctx context.Context, h MessageHandler) error {
+func (t *StdioTransport) Serve(ctx context.Context, h MessageHandler, sub NotifySubscriber) error {
+	notifyCh, unsub := sub()
+	defer unsub()
+
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
 
@@ -42,6 +45,11 @@ func (t *StdioTransport) Serve(ctx context.Context, h MessageHandler) error {
 			if resp := h(ctx, line); resp != nil {
 				fmt.Fprintf(os.Stdout, "%s\n", resp)
 			}
+		case msg, ok := <-notifyCh:
+			if !ok {
+				return nil
+			}
+			fmt.Fprintf(os.Stdout, "%s\n", msg)
 		}
 	}
 }
