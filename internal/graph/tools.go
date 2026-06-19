@@ -15,7 +15,11 @@ var nodeSchema = json.RawMessage(`{
   "properties": {
     "action": {"type": "string", "enum": ["set", "delete"], "description": "Whether to upsert or remove the node"},
     "id":     {"type": "string", "description": "Unique node identifier"},
-    "meta":   {"type": "object", "additionalProperties": {"type": "string"}, "description": "String key/value metadata; replaces existing metadata on set"}
+    "meta":   {
+      "type": "object",
+      "additionalProperties": {"type": "string"},
+      "description": "String key/value metadata; replaces existing metadata on set. Well-known keys: \"label\" (display name), \"colour\" (CSS colour for the node circle, e.g. \"#e05c5c\" or \"royalblue\"), \"size\" (circle radius in pixels, e.g. \"24\" for small or \"60\" for large; default is 36)"
+    }
   }
 }`)
 

@@ -4,6 +4,7 @@
 const NODE_R   = 36;    // node circle radius (px)
 const EDGE_LEN = 180;   // ideal spring length
 const K_REP    = 9000;  // node-node repulsion constant
+const K_COLOUR = 2000;  // max extra force from colour similarity (repel) / dissimilarity (attract)
 const K_EREP   = 600;   // node-edge repulsion constant
 const EREP_R   = 100;   // influence radius for node-edge repulsion (px)
 const K_SPR    = 0.05;  // spring attraction constant
@@ -45,6 +46,33 @@ function setA(el, attrs) {
 
 function nodeLabel(n) {
   return n.meta?.label || n.id;
+}
+
+function nodeRadius(n) {
+  const r = parseFloat(n.meta?.size);
+  return isNaN(r) || r <= 0 ? NODE_R : r;
+}
+
+// Parse any CSS colour string → [r,g,b] 0-255. Returns null if unset or unparseable.
+const _colourParseCtx = document.createElement('canvas').getContext('2d');
+const _colourCache = new Map();
+function parseColour(css) {
+  if (!css) return null;
+  if (_colourCache.has(css)) return _colourCache.get(css);
+  _colourParseCtx.fillStyle = '#000';
+  _colourParseCtx.fillStyle = css;
+  const hex = _colourParseCtx.fillStyle;
+  if (!hex.startsWith('#') || hex.length < 7) { _colourCache.set(css, null); return null; }
+  const result = [parseInt(hex.slice(1,3),16), parseInt(hex.slice(3,5),16), parseInt(hex.slice(5,7),16)];
+  _colourCache.set(css, result);
+  return result;
+}
+
+// Returns 0 (identical) to 1 (maximally different), or null if either colour is absent.
+function colourDissimilarity(a, b) {
+  if (!a || !b) return null;
+  const dr = a[0]-b[0], dg = a[1]-b[1], db = a[2]-b[2];
+  return Math.sqrt(dr*dr + dg*dg + db*db) / 441; // 441 ≈ max RGB distance
 }
 
 function truncate(s, max = 15) {
@@ -90,20 +118,34 @@ function tick() {
   const fx = new Map(), fy = new Map();
   for (const n of nodes) { fx.set(n.id, 0); fy.set(n.id, 0); }
 
-  // Pairwise repulsion  O(n²) – fine for small graphs
+  // Pairwise repulsion + colour-based force  O(n²) – fine for small graphs
   for (let i = 0; i < nodes.length; i++) {
     const pi = pos.get(nodes[i].id);
+    const ci = parseColour(nodes[i].meta?.colour);
     for (let j = i + 1; j < nodes.length; j++) {
       const pj  = pos.get(nodes[j].id);
       const dx  = pj.x - pi.x, dy = pj.y - pi.y;
       const d2  = dx*dx + dy*dy || 1e-4;
       const d   = Math.sqrt(d2);
-      const f   = K_REP / d2;
       const ux  = dx/d, uy = dy/d;
-      fx.set(nodes[i].id, fx.get(nodes[i].id) - f*ux);
-      fy.set(nodes[i].id, fy.get(nodes[i].id) - f*uy);
-      fx.set(nodes[j].id, fx.get(nodes[j].id) + f*ux);
-      fy.set(nodes[j].id, fy.get(nodes[j].id) + f*uy);
+
+      // Base repulsion (always)
+      const repF = K_REP / d2;
+      fx.set(nodes[i].id, fx.get(nodes[i].id) - repF*ux);
+      fy.set(nodes[i].id, fy.get(nodes[i].id) - repF*uy);
+      fx.set(nodes[j].id, fx.get(nodes[j].id) + repF*ux);
+      fy.set(nodes[j].id, fy.get(nodes[j].id) + repF*uy);
+
+      // Colour force: similar → extra repel (negative), dissimilar → attract (positive)
+      // Only applies when both nodes have a colour set.
+      const dissim = colourDissimilarity(ci, parseColour(nodes[j].meta?.colour));
+      if (dissim !== null) {
+        const colF = (dissim - 0.5) * 2 * K_COLOUR / d2; // negative=repel, positive=attract
+        fx.set(nodes[i].id, fx.get(nodes[i].id) + colF*ux);
+        fy.set(nodes[i].id, fy.get(nodes[i].id) + colF*uy);
+        fx.set(nodes[j].id, fx.get(nodes[j].id) - colF*ux);
+        fy.set(nodes[j].id, fy.get(nodes[j].id) - colF*uy);
+      }
     }
   }
 
@@ -139,7 +181,7 @@ function tick() {
       if (d >= EREP_R) continue; // outside influence radius
       // Clamp effective distance to NODE_R so the force stays bounded
       // even when a node starts very close to an edge line.
-      const dEff = Math.max(d, NODE_R);
+      const dEff = Math.max(d, nodeRadius(n));
       const f = K_EREP / (dEff * dEff);
       fx.set(n.id, fx.get(n.id) + f * dx/d);
       fy.set(n.id, fy.get(n.id) + f * dy/d);
@@ -248,13 +290,17 @@ function render() {
     const hit  = g.querySelector('.hitarea');
     const line = g.querySelector('line:not(.hitarea)');
 
+    const fromNode = graph.nodes.find(n => n.id === e.from);
+    const toNode   = graph.nodes.find(n => n.id === e.to);
+    const rFrom = nodeRadius(fromNode || {});
+    const rTo   = nodeRadius(toNode   || {});
     const dx = pb.x - pa.x, dy = pb.y - pa.y;
     const d  = Math.sqrt(dx*dx + dy*dy) || 1;
     const ux = dx/d, uy = dy/d;
-    const x1 = pa.x + ux * NODE_R;
-    const y1 = pa.y + uy * NODE_R;
-    const x2 = pb.x - ux * (NODE_R + 10);
-    const y2 = pb.y - uy * (NODE_R + 10);
+    const x1 = pa.x + ux * rFrom;
+    const y1 = pa.y + uy * rFrom;
+    const x2 = pb.x - ux * (rTo + 10);
+    const y2 = pb.y - uy * (rTo + 10);
 
     setA(hit,  { x1, y1, x2, y2 });
     setA(line, { x1, y1, x2, y2 });
@@ -276,6 +322,11 @@ function render() {
       makeDraggable(g, nid);
       layerNodes.append(g);
     }
+
+    const circle = g.querySelector('circle');
+    circle.setAttribute('r', nodeRadius(n));
+    if (n.meta?.colour) circle.style.fill = n.meta.colour;
+    else                circle.style.removeProperty('fill');
 
     g.setAttribute('transform', `translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`);
     g.classList.toggle('selected',    selected?.type === 'node' && selected?.id === n.id);
