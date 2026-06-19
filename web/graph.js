@@ -325,8 +325,21 @@ function render() {
 
     const circle = g.querySelector('circle');
     circle.setAttribute('r', nodeRadius(n));
-    if (n.meta?.colour) circle.style.fill = n.meta.colour;
-    else                circle.style.removeProperty('fill');
+    if (n.meta?.colour) {
+      const rgb = parseColour(n.meta.colour);
+      if (rgb) {
+        const [r, g2, b] = rgb;
+        // Dark-mode pattern: colour accent as stroke, very dark tint as fill
+        const fill = `rgb(${Math.round(r*.18+13*.82)},${Math.round(g2*.18+17*.82)},${Math.round(b*.18+23*.82)})`;
+        circle.style.setProperty('--node-fill',   fill);
+        circle.style.setProperty('--node-stroke', n.meta.colour);
+        circle.style.setProperty('--node-hover',  n.meta.colour);
+      }
+    } else {
+      circle.style.removeProperty('--node-fill');
+      circle.style.removeProperty('--node-stroke');
+      circle.style.removeProperty('--node-hover');
+    }
 
     g.setAttribute('transform', `translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`);
     g.classList.toggle('selected',    selected?.type === 'node' && selected?.id === n.id);

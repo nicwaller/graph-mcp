@@ -108,14 +108,14 @@ button.active {
 .node circle {
   fill: var(--node-fill);
   stroke: var(--node-stroke);
-  stroke-width: 2;
+  stroke-width: 3;
   transition: stroke 0.15s, fill 0.15s, stroke-width 0.15s;
-  filter: drop-shadow(0 2px 6px rgba(0,0,0,0.5));
+  filter: drop-shadow(0 2px 8px rgba(0,0,0,0.6));
 }
 .node:hover circle {
   stroke: var(--node-hover);
   fill: #1e2c47;
-  stroke-width: 2.5;
+  stroke-width: 3.5;
 }
 .node.selected circle {
   stroke: var(--node-sel);
