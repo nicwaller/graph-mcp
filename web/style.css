@@ -139,21 +139,7 @@ button.active {
 /* ── Edges ───────────────────────────────────────────────────────────────── */
 .edge { cursor: pointer; }
 
-.edge line {
-  stroke: var(--edge-stroke);
-  stroke-width: 1.5;
-  transition: stroke 0.15s, stroke-width 0.15s;
-}
-.edge:hover line {
-  stroke: var(--edge-hover);
-  stroke-width: 2.5;
-}
-.edge.selected line {
-  stroke: var(--edge-sel);
-  stroke-width: 2.5;
-}
-
-/* wider invisible hit area — sole target for pointer events on the edge */
+/* hitarea: wide transparent stroke, fixed width, no transitions, sole event target */
 .edge .hitarea {
   stroke: transparent;
   stroke-width: 16;
@@ -161,9 +147,20 @@ button.active {
   cursor: pointer;
 }
 
-/* visible line never participates in hit testing so it can't cause hover flicker */
+/* visible line: never receives pointer events, transitions are safe here */
 .edge line:not(.hitarea) {
   pointer-events: none;
+  stroke: var(--edge-stroke);
+  stroke-width: 1.5;
+  transition: stroke 0.15s, stroke-width 0.15s;
+}
+.edge:hover line:not(.hitarea) {
+  stroke: var(--edge-hover);
+  stroke-width: 2.5;
+}
+.edge.selected line:not(.hitarea) {
+  stroke: var(--edge-sel);
+  stroke-width: 2.5;
 }
 
 /* Edge labels are shown as an HTML tooltip on hover */
