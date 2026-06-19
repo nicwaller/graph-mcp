@@ -17,14 +17,18 @@ let graph = { nodes: [], edges: [] };
 const pos = new Map(); // nodeId → { x, y, vx, vy, pinned }
 let selected = null;   // { type: 'node'|'edge', id } | null
 let edgeMode = null;   // null | 'waiting' | sourceNodeId string
+let paused   = false;
 
 // ── Element references ───────────────────────────────────────────────────────
-const svgEl      = document.getElementById('canvas');
-const layerEdges = document.getElementById('edges-layer');
-const layerNodes = document.getElementById('nodes-layer');
-const btnDelete  = document.getElementById('btn-delete');
-const hintEl     = document.getElementById('hint');
-const statusDot  = document.getElementById('conn-status');
+const svgEl       = document.getElementById('canvas');
+const layerEdges  = document.getElementById('edges-layer');
+const layerNodes  = document.getElementById('nodes-layer');
+const layerLabels = document.getElementById('labels-layer');
+const btnDelete   = document.getElementById('btn-delete');
+const btnPause    = document.getElementById('btn-pause');
+const hintEl      = document.getElementById('hint');
+const statusDot   = document.getElementById('conn-status');
+const edgeTooltip = document.getElementById('edge-tooltip');
 
 // ── SVG helpers ──────────────────────────────────────────────────────────────
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -165,18 +169,41 @@ function tick() {
 
 function kickSim() {
   simIdle = 0;
-  if (!simRaf) loop();
+  if (!paused && !simRaf) loop();
 }
 
 function loop() {
   tick();
   render();
   simIdle++;
-  if (simEnergy > SETTLE || simIdle < IDLE_MAX) {
+  if (!paused && (simEnergy > SETTLE || simIdle < IDLE_MAX)) {
     simRaf = requestAnimationFrame(loop);
   } else {
     simRaf = null;
   }
+}
+
+// ── Edge tooltip ─────────────────────────────────────────────────────────────
+function edgeTooltipText(e) {
+  const parts = [];
+  if (e.meta?.label) parts.push(e.meta.label);
+  if (e.meta?.cost)  parts.push(`cost: ${e.meta.cost}`);
+  return parts.join(' · ');
+}
+
+function showTooltip(text, ev) {
+  edgeTooltip.textContent = text;
+  edgeTooltip.hidden = false;
+  moveTooltip(ev);
+}
+
+function moveTooltip(ev) {
+  edgeTooltip.style.left = `${ev.clientX + 14}px`;
+  edgeTooltip.style.top  = `${ev.clientY - 28}px`;
+}
+
+function hideTooltip() {
+  edgeTooltip.hidden = true;
 }
 
 // ── Rendering ────────────────────────────────────────────────────────────────
@@ -184,15 +211,18 @@ function render() {
   const nodeSet = new Set(graph.nodes.map(n => n.id));
   const edgeSet = new Set(graph.edges.map(e => e.id));
 
-  // Remove stale elements
+  // Remove stale elements from all layers
   for (const el of layerNodes.querySelectorAll('[data-id]')) {
     if (!nodeSet.has(el.dataset.id)) el.remove();
   }
   for (const el of layerEdges.querySelectorAll('[data-id]')) {
     if (!edgeSet.has(el.dataset.id)) el.remove();
   }
+  for (const el of layerLabels.querySelectorAll('[data-id]')) {
+    if (!nodeSet.has(el.dataset.id)) el.remove();
+  }
 
-  // ── Edges ──
+  // ── Edges (lines only — labels via tooltip) ──
   for (const e of graph.edges) {
     const pa = pos.get(e.from), pb = pos.get(e.to);
     if (!pa || !pb) continue;
@@ -200,19 +230,23 @@ function render() {
     let g = layerEdges.querySelector(`[data-id="${CSS.escape(e.id)}"]`);
     if (!g) {
       g = mksvg('g', { class: 'edge', 'data-id': e.id });
-      // Wide invisible hit area so thin lines are easy to click
       const hit  = mksvg('line', { class: 'hitarea' });
       const line = mksvg('line', { 'marker-end': 'url(#arrowhead)' });
-      const lbl  = mksvg('text');
-      g.append(hit, line, lbl);
+      g.append(hit, line);
       const eid = e.id;
-      g.addEventListener('click', ev => { ev.stopPropagation(); doSelect('edge', eid); });
+      g.addEventListener('click',      ev => { ev.stopPropagation(); doSelect('edge', eid); });
+      g.addEventListener('mouseenter', ev => {
+        const edge = graph.edges.find(x => x.id === eid);
+        const txt  = edge ? edgeTooltipText(edge) : '';
+        if (txt) showTooltip(txt, ev);
+      });
+      g.addEventListener('mousemove',  ev => moveTooltip(ev));
+      g.addEventListener('mouseleave', ()  => hideTooltip());
       layerEdges.append(g);
     }
 
     const hit  = g.querySelector('.hitarea');
-    const line = g.querySelectorAll('line')[1];
-    const lbl  = g.querySelector('text');
+    const line = g.querySelector('line:not(.hitarea)');
 
     const dx = pb.x - pa.x, dy = pb.y - pa.y;
     const d  = Math.sqrt(dx*dx + dy*dy) || 1;
@@ -224,18 +258,10 @@ function render() {
 
     setA(hit,  { x1, y1, x2, y2 });
     setA(line, { x1, y1, x2, y2 });
-
-    const txt   = e.meta?.label || '';
-    const cost  = e.meta?.cost  != null ? e.meta.cost : '';
-    const shown = txt || (cost ? `(${cost})` : '');
-    lbl.textContent = shown;
-    lbl.classList.toggle('cost-label', !txt && !!cost);
-    if (shown) setA(lbl, { x: (x1+x2)/2, y: (y1+y2)/2 - 8 });
-
     g.classList.toggle('selected', selected?.type === 'edge' && selected?.id === e.id);
   }
 
-  // ── Nodes ──
+  // ── Nodes (circles only) ──
   for (const n of graph.nodes) {
     const p = pos.get(n.id);
     if (!p) continue;
@@ -243,9 +269,7 @@ function render() {
     let g = layerNodes.querySelector(`[data-id="${CSS.escape(n.id)}"]`);
     if (!g) {
       g = mksvg('g', { class: 'node', 'data-id': n.id });
-      const circle = mksvg('circle', { r: NODE_R });
-      const text   = mksvg('text', { 'text-anchor': 'middle', 'dominant-baseline': 'middle' });
-      g.append(circle, text);
+      g.append(mksvg('circle', { r: NODE_R }));
       const nid = n.id;
       g.addEventListener('click',    ev => { ev.stopPropagation(); onNodeClick(nid); });
       g.addEventListener('dblclick', ev => { ev.stopPropagation(); startEdit(nid); });
@@ -254,9 +278,21 @@ function render() {
     }
 
     g.setAttribute('transform', `translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`);
-    g.querySelector('text').textContent = truncate(nodeLabel(n));
     g.classList.toggle('selected',    selected?.type === 'node' && selected?.id === n.id);
     g.classList.toggle('edge-source', edgeMode === n.id);
+
+    // ── Node label in top layer ──
+    let lbl = layerLabels.querySelector(`[data-id="${CSS.escape(n.id)}"]`);
+    if (!lbl) {
+      lbl = mksvg('text', {
+        class: 'node-label', 'data-id': n.id,
+        'text-anchor': 'middle', 'dominant-baseline': 'middle',
+        'pointer-events': 'none',
+      });
+      layerLabels.append(lbl);
+    }
+    setA(lbl, { x: p.x.toFixed(1), y: p.y.toFixed(1) });
+    lbl.textContent = truncate(nodeLabel(n));
   }
 }
 
@@ -438,6 +474,13 @@ btnDelete.addEventListener('click', () => {
   }
   selected = null;
   btnDelete.disabled = true;
+});
+
+btnPause.addEventListener('click', () => {
+  paused = !paused;
+  btnPause.textContent = paused ? 'Resume' : 'Pause';
+  btnPause.classList.toggle('active', paused);
+  if (!paused) kickSim();
 });
 
 // ── Boot ─────────────────────────────────────────────────────────────────────

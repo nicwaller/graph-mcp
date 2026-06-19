@@ -11,6 +11,7 @@
     <button id="btn-add-node">+ Node</button>
     <button id="btn-add-edge">+ Edge</button>
     <button id="btn-delete" disabled>Delete</button>
+    <button id="btn-pause">Pause</button>
     <span class="spacer"></span>
     <span id="hint"></span>
     <span id="conn-status" class="status-dot disconnected" title="SSE connection"></span>
@@ -24,7 +25,9 @@
     </defs>
     <g id="edges-layer"></g>
     <g id="nodes-layer"></g>
+    <g id="labels-layer"></g>
   </svg>
+  <div id="edge-tooltip" class="edge-tooltip" hidden></div>
   <script src="graph.js"></script>
 </body>
 </html>

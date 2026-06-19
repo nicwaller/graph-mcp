@@ -128,11 +128,11 @@ button.active {
   fill: #0d2218;
 }
 
-.node text {
+/* Node labels live in #labels-layer, always on top */
+.node-label {
   fill: var(--text);
   font-size: 12px;
   font-weight: 500;
-  pointer-events: none;
   user-select: none;
 }
 
@@ -160,17 +160,19 @@ button.active {
   fill: none;
 }
 
-.edge text {
-  fill: var(--text-dim);
-  font-size: 11px;
+/* Edge labels are shown as an HTML tooltip on hover */
+.edge-tooltip {
+  position: fixed;
+  background: #1c2333;
+  color: #c9d1d9;
+  border: 1px solid #4a6ef5;
+  border-radius: 5px;
+  padding: 4px 10px;
+  font-size: 12px;
   pointer-events: none;
-  user-select: none;
-  text-anchor: middle;
-}
-.edge text.cost-label {
-  fill: #7ab8d8;
-  font-size: 11px;
-  font-style: italic;
+  z-index: 1000;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
 }
 
 /* ── Label editor ────────────────────────────────────────────────────────── */
