@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mindmap</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="toolbar">
+    <button id="btn-add-node">+ Node</button>
+    <button id="btn-add-edge">+ Edge</button>
+    <button id="btn-delete" disabled>Delete</button>
+    <span class="spacer"></span>
+    <span id="hint"></span>
+    <span id="conn-status" class="status-dot disconnected" title="SSE connection"></span>
+  </div>
+  <svg id="canvas">
+    <defs>
+      <marker id="arrowhead" markerWidth="10" markerHeight="7"
+              refX="9" refY="3.5" orient="auto">
+        <polygon points="0 0, 10 3.5, 0 7" fill="context-stroke"/>
+      </marker>
+    </defs>
+    <g id="edges-layer"></g>
+    <g id="nodes-layer"></g>
+  </svg>
+  <script src="graph.js"></script>
+</body>
+</html>

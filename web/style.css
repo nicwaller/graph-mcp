@@ -1,0 +1,182 @@
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:          #0d1117;
+  --toolbar-bg:  #161b22;
+  --border:      #30363d;
+  --node-fill:   #1c2333;
+  --node-stroke: #4d6ef5;
+  --node-hover:  #6b84f8;
+  --node-sel:    #f0a030;
+  --node-src:    #3dba78;
+  --edge-stroke: #30363d;
+  --edge-hover:  #5060a0;
+  --edge-sel:    #f0a030;
+  --text:        #c9d1d9;
+  --text-dim:    #6e7681;
+  --btn-bg:      #21262d;
+  --btn-border:  #30363d;
+  --btn-hover:   #30363d;
+  --btn-active:  #1f6feb;
+}
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-size: 14px;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Toolbar ─────────────────────────────────────────────────────────────── */
+#toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--toolbar-bg);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  z-index: 10;
+  user-select: none;
+}
+
+button {
+  background: var(--btn-bg);
+  color: var(--text);
+  border: 1px solid var(--btn-border);
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.1s, border-color 0.1s;
+}
+button:hover:not(:disabled) {
+  background: var(--btn-hover);
+  border-color: #8b949e;
+}
+button:active:not(:disabled) {
+  background: #1a1f26;
+}
+button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+button.active {
+  background: #1f3a6e;
+  border-color: var(--btn-active);
+  color: #79b8ff;
+}
+
+.spacer { flex: 1; }
+
+#hint {
+  font-size: 13px;
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition: background 0.3s;
+}
+.status-dot.connected    { background: #3dba78; }
+.status-dot.disconnected { background: #f85149; }
+
+/* ── Canvas ──────────────────────────────────────────────────────────────── */
+#canvas {
+  flex: 1;
+  width: 100%;
+  display: block;
+  cursor: default;
+  background: var(--bg);
+}
+
+/* ── Nodes ───────────────────────────────────────────────────────────────── */
+.node { cursor: pointer; }
+
+.node circle {
+  fill: var(--node-fill);
+  stroke: var(--node-stroke);
+  stroke-width: 2;
+  transition: stroke 0.15s, fill 0.15s, stroke-width 0.15s;
+  filter: drop-shadow(0 2px 6px rgba(0,0,0,0.5));
+}
+.node:hover circle {
+  stroke: var(--node-hover);
+  fill: #1e2c47;
+  stroke-width: 2.5;
+}
+.node.selected circle {
+  stroke: var(--node-sel);
+  stroke-width: 3;
+  fill: #2a1f0a;
+}
+.node.edge-source circle {
+  stroke: var(--node-src);
+  stroke-width: 3;
+  fill: #0d2218;
+}
+
+.node text {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ── Edges ───────────────────────────────────────────────────────────────── */
+.edge { cursor: pointer; }
+
+.edge line {
+  stroke: var(--edge-stroke);
+  stroke-width: 1.5;
+  transition: stroke 0.15s, stroke-width 0.15s;
+}
+.edge:hover line {
+  stroke: var(--edge-hover);
+  stroke-width: 2.5;
+}
+.edge.selected line {
+  stroke: var(--edge-sel);
+  stroke-width: 2.5;
+}
+
+/* wider invisible hit area */
+.edge .hitarea {
+  stroke: transparent;
+  stroke-width: 16;
+  fill: none;
+}
+
+.edge text {
+  fill: var(--text-dim);
+  font-size: 11px;
+  pointer-events: none;
+  user-select: none;
+  text-anchor: middle;
+}
+
+/* ── Label editor ────────────────────────────────────────────────────────── */
+.label-editor {
+  background: #1c2333;
+  color: var(--text);
+  border: 1px solid var(--btn-active);
+  border-radius: 5px;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(31,111,235,0.3);
+}

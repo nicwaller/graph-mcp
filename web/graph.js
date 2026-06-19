@@ -1,0 +1,405 @@
+'use strict';
+
+// ── Physics constants ────────────────────────────────────────────────────────
+const NODE_R   = 36;    // node circle radius (px)
+const EDGE_LEN = 180;   // ideal spring length
+const K_REP    = 9000;  // repulsion constant
+const K_SPR    = 0.05;  // spring attraction constant
+const K_GRAV   = 0.008; // gravity toward center
+const DAMP     = 0.82;  // velocity damping per tick
+const SETTLE   = 0.08;  // kinetic energy threshold to stop
+const IDLE_MAX = 200;   // extra ticks after settling
+
+// ── App state ────────────────────────────────────────────────────────────────
+let graph = { nodes: [], edges: [] };
+const pos = new Map(); // nodeId → { x, y, vx, vy, pinned }
+let selected = null;   // { type: 'node'|'edge', id } | null
+let edgeMode = null;   // null | 'waiting' | sourceNodeId string
+
+// ── Element references ───────────────────────────────────────────────────────
+const svgEl      = document.getElementById('canvas');
+const layerEdges = document.getElementById('edges-layer');
+const layerNodes = document.getElementById('nodes-layer');
+const btnDelete  = document.getElementById('btn-delete');
+const hintEl     = document.getElementById('hint');
+const statusDot  = document.getElementById('conn-status');
+
+// ── SVG helpers ──────────────────────────────────────────────────────────────
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function mksvg(tag, attrs = {}) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+
+function setA(el, attrs) {
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+}
+
+function nodeLabel(n) {
+  return n.meta?.label || n.id;
+}
+
+function truncate(s, max = 15) {
+  return s.length > max ? s.slice(0, max - 1) + '…' : s;
+}
+
+function hint(msg) {
+  hintEl.textContent = msg;
+}
+
+// ── Position management ──────────────────────────────────────────────────────
+function initPos(id) {
+  if (pos.has(id)) return;
+  const w = svgEl.clientWidth  || 800;
+  const h = svgEl.clientHeight || 600;
+  const θ = Math.random() * Math.PI * 2;
+  const r = 60 + Math.random() * 120;
+  pos.set(id, { x: w/2 + Math.cos(θ)*r, y: h/2 + Math.sin(θ)*r, vx: 0, vy: 0, pinned: false });
+}
+
+// ── Physics simulation ───────────────────────────────────────────────────────
+let simEnergy = Infinity;
+let simIdle   = 0;
+let simRaf    = null;
+
+function tick() {
+  const nodes = graph.nodes;
+  if (!nodes.length) return;
+
+  const w  = svgEl.clientWidth  || 800;
+  const h  = svgEl.clientHeight || 600;
+  for (const n of nodes) initPos(n.id);
+
+  // Initialise force accumulators
+  const fx = new Map(), fy = new Map();
+  for (const n of nodes) { fx.set(n.id, 0); fy.set(n.id, 0); }
+
+  // Pairwise repulsion  O(n²) – fine for small graphs
+  for (let i = 0; i < nodes.length; i++) {
+    const pi = pos.get(nodes[i].id);
+    for (let j = i + 1; j < nodes.length; j++) {
+      const pj  = pos.get(nodes[j].id);
+      const dx  = pj.x - pi.x, dy = pj.y - pi.y;
+      const d2  = dx*dx + dy*dy || 1e-4;
+      const d   = Math.sqrt(d2);
+      const f   = K_REP / d2;
+      const ux  = dx/d, uy = dy/d;
+      fx.set(nodes[i].id, fx.get(nodes[i].id) - f*ux);
+      fy.set(nodes[i].id, fy.get(nodes[i].id) - f*uy);
+      fx.set(nodes[j].id, fx.get(nodes[j].id) + f*ux);
+      fy.set(nodes[j].id, fy.get(nodes[j].id) + f*uy);
+    }
+  }
+
+  // Spring attraction along edges
+  for (const e of graph.edges) {
+    const pa = pos.get(e.from), pb = pos.get(e.to);
+    if (!pa || !pb) continue;
+    const dx = pb.x - pa.x, dy = pb.y - pa.y;
+    const d  = Math.sqrt(dx*dx + dy*dy) || 1;
+    const f  = (d - EDGE_LEN) * K_SPR;
+    const ux = dx/d, uy = dy/d;
+    if (fx.has(e.from)) { fx.set(e.from, fx.get(e.from) + f*ux); fy.set(e.from, fy.get(e.from) + f*uy); }
+    if (fx.has(e.to))   { fx.set(e.to,   fx.get(e.to)   - f*ux); fy.set(e.to,   fy.get(e.to)   - f*uy); }
+  }
+
+  // Gravity toward canvas center
+  const cx = w/2, cy = h/2;
+  for (const n of nodes) {
+    const p = pos.get(n.id);
+    fx.set(n.id, fx.get(n.id) + (cx - p.x) * K_GRAV);
+    fy.set(n.id, fy.get(n.id) + (cy - p.y) * K_GRAV);
+  }
+
+  // Integrate velocities and positions
+  simEnergy = 0;
+  for (const n of nodes) {
+    const p = pos.get(n.id);
+    if (p.pinned) continue;
+    p.vx = (p.vx + fx.get(n.id)) * DAMP;
+    p.vy = (p.vy + fy.get(n.id)) * DAMP;
+    p.x += p.vx;
+    p.y += p.vy;
+    simEnergy += p.vx*p.vx + p.vy*p.vy;
+  }
+}
+
+function kickSim() {
+  simIdle = 0;
+  if (!simRaf) loop();
+}
+
+function loop() {
+  tick();
+  render();
+  simIdle++;
+  if (simEnergy > SETTLE || simIdle < IDLE_MAX) {
+    simRaf = requestAnimationFrame(loop);
+  } else {
+    simRaf = null;
+  }
+}
+
+// ── Rendering ────────────────────────────────────────────────────────────────
+function render() {
+  const nodeSet = new Set(graph.nodes.map(n => n.id));
+  const edgeSet = new Set(graph.edges.map(e => e.id));
+
+  // Remove stale elements
+  for (const el of layerNodes.querySelectorAll('[data-id]')) {
+    if (!nodeSet.has(el.dataset.id)) el.remove();
+  }
+  for (const el of layerEdges.querySelectorAll('[data-id]')) {
+    if (!edgeSet.has(el.dataset.id)) el.remove();
+  }
+
+  // ── Edges ──
+  for (const e of graph.edges) {
+    const pa = pos.get(e.from), pb = pos.get(e.to);
+    if (!pa || !pb) continue;
+
+    let g = layerEdges.querySelector(`[data-id="${CSS.escape(e.id)}"]`);
+    if (!g) {
+      g = mksvg('g', { class: 'edge', 'data-id': e.id });
+      // Wide invisible hit area so thin lines are easy to click
+      const hit  = mksvg('line', { class: 'hitarea' });
+      const line = mksvg('line', { 'marker-end': 'url(#arrowhead)' });
+      const lbl  = mksvg('text');
+      g.append(hit, line, lbl);
+      const eid = e.id;
+      g.addEventListener('click', ev => { ev.stopPropagation(); doSelect('edge', eid); });
+      layerEdges.append(g);
+    }
+
+    const hit  = g.querySelector('.hitarea');
+    const line = g.querySelectorAll('line')[1];
+    const lbl  = g.querySelector('text');
+
+    const dx = pb.x - pa.x, dy = pb.y - pa.y;
+    const d  = Math.sqrt(dx*dx + dy*dy) || 1;
+    const ux = dx/d, uy = dy/d;
+    const x1 = pa.x + ux * NODE_R;
+    const y1 = pa.y + uy * NODE_R;
+    const x2 = pb.x - ux * (NODE_R + 10);
+    const y2 = pb.y - uy * (NODE_R + 10);
+
+    setA(hit,  { x1, y1, x2, y2 });
+    setA(line, { x1, y1, x2, y2 });
+
+    const txt = e.meta?.label || '';
+    lbl.textContent = txt;
+    if (txt) setA(lbl, { x: (x1+x2)/2, y: (y1+y2)/2 - 8 });
+
+    g.classList.toggle('selected', selected?.type === 'edge' && selected?.id === e.id);
+  }
+
+  // ── Nodes ──
+  for (const n of graph.nodes) {
+    const p = pos.get(n.id);
+    if (!p) continue;
+
+    let g = layerNodes.querySelector(`[data-id="${CSS.escape(n.id)}"]`);
+    if (!g) {
+      g = mksvg('g', { class: 'node', 'data-id': n.id });
+      const circle = mksvg('circle', { r: NODE_R });
+      const text   = mksvg('text', { 'text-anchor': 'middle', 'dominant-baseline': 'middle' });
+      g.append(circle, text);
+      const nid = n.id;
+      g.addEventListener('click',    ev => { ev.stopPropagation(); onNodeClick(nid); });
+      g.addEventListener('dblclick', ev => { ev.stopPropagation(); startEdit(nid); });
+      makeDraggable(g, nid);
+      layerNodes.append(g);
+    }
+
+    g.setAttribute('transform', `translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`);
+    g.querySelector('text').textContent = truncate(nodeLabel(n));
+    g.classList.toggle('selected',    selected?.type === 'node' && selected?.id === n.id);
+    g.classList.toggle('edge-source', edgeMode === n.id);
+  }
+}
+
+// ── Selection ────────────────────────────────────────────────────────────────
+function doSelect(type, id) {
+  selected = { type, id };
+  btnDelete.disabled = false;
+  render();
+}
+
+function deselect() {
+  if (edgeMode) {
+    edgeMode = null;
+    hint('');
+    render();
+    return;
+  }
+  if (selected) {
+    selected = null;
+    btnDelete.disabled = true;
+    render();
+  }
+}
+
+// ── Node click / edge mode ───────────────────────────────────────────────────
+function onNodeClick(id) {
+  if (!edgeMode) {
+    doSelect('node', id);
+    return;
+  }
+  if (edgeMode === 'waiting') {
+    edgeMode = id;
+    const n = graph.nodes.find(n => n.id === id);
+    hint(`Source: "${truncate(nodeLabel(n || {id}), 20)}" — now click target node`);
+    render();
+    return;
+  }
+  if (edgeMode !== id) {
+    apiPost('/api/edges', { id: `e-${Date.now()}`, from: edgeMode, to: id, meta: {} });
+  }
+  edgeMode = null;
+  hint('');
+}
+
+// ── Dragging ─────────────────────────────────────────────────────────────────
+function makeDraggable(g, nodeId) {
+  g.addEventListener('mousedown', ev => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    ev.stopPropagation(); // prevent canvas deselect
+
+    const p = pos.get(nodeId);
+    if (!p || edgeMode) return; // in edge mode, let click handle it
+
+    p.pinned = true;
+    let ox = ev.clientX, oy = ev.clientY;
+
+    const onMove = e => {
+      p.x += e.clientX - ox;
+      p.y += e.clientY - oy;
+      ox = e.clientX; oy = e.clientY;
+      kickSim();
+      render();
+    };
+    const onUp = () => {
+      p.pinned = false;
+      p.vx = 0; p.vy = 0;
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup',   onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup',   onUp);
+  });
+}
+
+// ── Inline label editing ─────────────────────────────────────────────────────
+function startEdit(nodeId) {
+  const node = graph.nodes.find(n => n.id === nodeId);
+  if (!node) return;
+  const p = pos.get(nodeId);
+  if (!p) return;
+
+  // Convert SVG position to screen position
+  const pt  = svgEl.createSVGPoint();
+  pt.x = p.x; pt.y = p.y;
+  const screen = pt.matrixTransform(svgEl.getScreenCTM());
+
+  const inp = document.createElement('input');
+  inp.type = 'text';
+  inp.value = nodeLabel(node);
+  inp.className = 'label-editor';
+  Object.assign(inp.style, {
+    position: 'fixed',
+    left:   `${screen.x - 60}px`,
+    top:    `${screen.y - 15}px`,
+    width:  '120px',
+    zIndex: 200,
+  });
+  document.body.appendChild(inp);
+  inp.focus();
+  inp.select();
+
+  let done = false;
+  const commit = () => {
+    if (done) return;
+    done = true;
+    const v    = inp.value.trim();
+    const meta = { ...(node.meta || {}) };
+    if (v && v !== node.id) meta.label = v; else delete meta.label;
+    inp.remove();
+    if (v !== nodeLabel(node)) apiPost('/api/nodes', { id: nodeId, meta });
+  };
+  inp.addEventListener('blur', commit);
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter')  { e.preventDefault(); commit(); }
+    if (e.key === 'Escape') { done = true; inp.remove(); }
+  });
+}
+
+// ── API helpers ──────────────────────────────────────────────────────────────
+function apiPost(url, body) {
+  return fetch(url, {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify(body),
+  }).catch(console.error);
+}
+
+function apiDelete(url) {
+  return fetch(url, { method: 'DELETE' }).catch(console.error);
+}
+
+// ── SSE connection ───────────────────────────────────────────────────────────
+function connectSSE() {
+  statusDot.className = 'status-dot disconnected';
+  const es = new EventSource('/events');
+
+  es.onopen = () => {
+    statusDot.className = 'status-dot connected';
+  };
+  es.onmessage = e => {
+    const incoming = JSON.parse(e.data);
+    // Remove positions for deleted nodes
+    const alive = new Set(incoming.nodes.map(n => n.id));
+    for (const id of pos.keys()) {
+      if (!alive.has(id)) pos.delete(id);
+    }
+    graph = incoming;
+    kickSim();
+  };
+  es.onerror = () => {
+    statusDot.className = 'status-dot disconnected';
+    es.close();
+    setTimeout(connectSSE, 2000);
+  };
+}
+
+// ── Toolbar ──────────────────────────────────────────────────────────────────
+svgEl.addEventListener('click', deselect);
+
+document.getElementById('btn-add-node').addEventListener('click', () => {
+  apiPost('/api/nodes', { id: `node-${Date.now()}`, meta: { label: 'New Node' } });
+});
+
+document.getElementById('btn-add-edge').addEventListener('click', () => {
+  selected = null;
+  btnDelete.disabled = true;
+  edgeMode = 'waiting';
+  hint('Click the source node…');
+  render();
+});
+
+btnDelete.addEventListener('click', () => {
+  if (!selected) return;
+  if (selected.type === 'node') {
+    apiDelete(`/api/nodes/${encodeURIComponent(selected.id)}`);
+  } else {
+    apiDelete(`/api/edges/${encodeURIComponent(selected.id)}`);
+  }
+  selected = null;
+  btnDelete.disabled = true;
+});
+
+// ── Boot ─────────────────────────────────────────────────────────────────────
+connectSSE();
+kickSim();

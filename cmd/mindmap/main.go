@@ -18,24 +18,10 @@ import (
 	"mindmap/internal/mcp"
 )
 
-const indexHTML = `<!DOCTYPE html>
-<html>
-<head><title>Mindmap</title></head>
-<body>
-<pre id="graph"></pre>
-<script>
-const es = new EventSource('/events');
-es.onmessage = e => {
-  document.getElementById('graph').textContent =
-    JSON.stringify(JSON.parse(e.data), null, 2);
-};
-</script>
-</body>
-</html>`
-
 func main() {
 	smokeTest := flag.Bool("smoke-test", false, "run smoke test and exit after setup")
-	mcpAddr := flag.String("mcp-addr", ":9090", "TCP address for MCP listener")
+	mcpAddr   := flag.String("mcp-addr", ":9090", "TCP address for MCP listener")
+	webDir    := flag.String("web-dir", "web", "directory containing static web files")
 	flag.Parse()
 
 	log.Logger = zerolog.New(os.Stderr).With().Timestamp().Logger()
@@ -51,14 +37,56 @@ func main() {
 	sseT := mcp.NewSSETransport()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
-			http.NotFound(w, r)
+
+	// REST API — node mutations
+	mux.HandleFunc("POST /api/nodes", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			ID   string            `json:"id"`
+			Meta map[string]string `json:"meta"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID == "" {
+			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write([]byte(indexHTML))
+		g.SetNode(body.ID, body.Meta)
+		w.WriteHeader(http.StatusNoContent)
 	})
+	mux.HandleFunc("DELETE /api/nodes/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if id == "" {
+			http.Error(w, "missing id", http.StatusBadRequest)
+			return
+		}
+		g.DeleteNode(id)
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	// REST API — edge mutations
+	mux.HandleFunc("POST /api/edges", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			ID   string            `json:"id"`
+			From string            `json:"from"`
+			To   string            `json:"to"`
+			Meta map[string]string `json:"meta"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID == "" || body.From == "" || body.To == "" {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		g.SetEdge(body.ID, body.From, body.To, body.Meta)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("DELETE /api/edges/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if id == "" {
+			http.Error(w, "missing id", http.StatusBadRequest)
+			return
+		}
+		g.DeleteEdge(id)
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	// SSE live updates
 	mux.HandleFunc("/events", func(w http.ResponseWriter, r *http.Request) {
 		flusher, ok := w.(http.Flusher)
 		if !ok {
@@ -92,6 +120,9 @@ func main() {
 	})
 	mux.Handle("/sse", sseT.HandleSSE())
 	mux.Handle("/message", sseT.HandlePost())
+
+	// Static web files — must be last (catch-all)
+	mux.Handle("/", http.FileServer(http.Dir(*webDir)))
 
 	server := &http.Server{
 		Addr:    ":8080",
