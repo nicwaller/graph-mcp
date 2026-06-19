@@ -550,7 +550,11 @@ function connectSSE() {
       if (!alive.has(id)) pos.delete(id);
     }
     graph = incoming;
-    kickSim();
+    if (paused) {
+      render();
+    } else {
+      kickSim();
+    }
   };
   es.onerror = () => {
     statusDot.className = 'status-dot disconnected';
