@@ -474,7 +474,7 @@ propInput.addEventListener('input', () => {
 function updatePinButton() {
   const isNode = selected?.type === 'node';
   btnPin.disabled = !isNode;
-  btnPin.textContent = isNode && pinnedNodes.has(selected.id) ? 'Unpin' : 'Pin';
+  btnPin.textContent = isNode && pinnedNodes.has(selected.id) ? '[P]unpin' : '[P]in';
   btnPin.classList.toggle('active', isNode && pinnedNodes.has(selected.id));
 }
 
@@ -714,6 +714,11 @@ btnPause.addEventListener('click', () => {
   if (!paused) kickSim();
 });
 
+
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea')) return;
+  if (e.key === 'p' || e.key === 'P') btnPin.click();
+});
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
 connectSSE();
