@@ -23,9 +23,10 @@ let graph = { nodes: [], edges: [] };
 const pos = new Map(); // nodeId → { x, y, vx, vy, pinned }
 let _minNodeSize = NaN; // updated each tick; NaN means no sizes are set
 let _maxNodeSize = NaN;
-let selected = null;   // { type: 'node'|'edge', id } | null
-let edgeMode = null;   // null | 'waiting' | sourceNodeId string
-let paused   = false;
+let selected      = null;  // { type: 'node'|'edge', id } | null
+let edgeMode      = null;  // null | 'waiting' | sourceNodeId string
+let paused        = false;
+let draggingNodeId = null; // nodeId while a drag gesture is in progress
 const pinnedNodes = new Set(); // nodeIds permanently anchored against physics
 
 // ── Element references ───────────────────────────────────────────────────────
@@ -533,6 +534,7 @@ function makeDraggable(g, nodeId) {
     if (!p || edgeMode) return; // in edge mode, let click handle it
 
     p.pinned = true;
+    draggingNodeId = nodeId;
     let ox = ev.clientX, oy = ev.clientY;
 
     const onMove = e => {
@@ -549,6 +551,7 @@ function makeDraggable(g, nodeId) {
         const node = graph.nodes.find(n => n.id === nodeId);
         if (node) apiPost('/api/nodes', { id: nodeId, meta: { ...(node.meta || {}), x: String(Math.round(p.x)), y: String(Math.round(p.y)) } });
       }
+      draggingNodeId = null;
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup',   onUp);
     };
@@ -678,9 +681,7 @@ btnDelete.addEventListener('click', () => {
   btnDelete.disabled = true;
 });
 
-btnPin.addEventListener('click', () => {
-  if (!selected || selected.type !== 'node') return;
-  const id   = selected.id;
+function togglePin(id) {
   const p    = pos.get(id);
   const node = graph.nodes.find(n => n.id === id);
   if (!node) return;
@@ -705,6 +706,11 @@ btnPin.addEventListener('click', () => {
   apiPost('/api/nodes', { id, meta });
   updatePinButton();
   render();
+}
+
+btnPin.addEventListener('click', () => {
+  if (!selected || selected.type !== 'node') return;
+  togglePin(selected.id);
 });
 
 btnPause.addEventListener('click', () => {
@@ -717,7 +723,10 @@ btnPause.addEventListener('click', () => {
 
 document.addEventListener('keydown', e => {
   if (e.target.closest('input, textarea')) return;
-  if (e.key === 'p' || e.key === 'P') btnPin.click();
+  if (e.key === 'p' || e.key === 'P') {
+    const id = draggingNodeId ?? (selected?.type === 'node' ? selected.id : null);
+    if (id) togglePin(id);
+  }
 });
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
