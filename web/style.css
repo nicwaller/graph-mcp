@@ -1,23 +1,60 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  --bg:          #0d1117;
-  --toolbar-bg:  #161b22;
-  --border:      #30363d;
-  --node-fill:   #1c2333;
-  --node-stroke: #4d6ef5;
-  --node-hover:  #6b84f8;
-  --node-sel:    #f0a030;
-  --node-src:    #3dba78;
-  --edge-stroke: #4e6080;
-  --edge-hover:  #7090b8;
-  --edge-sel:    #f0a030;
-  --text:        #c9d1d9;
-  --text-dim:    #6e7681;
-  --btn-bg:      #21262d;
-  --btn-border:  #30363d;
-  --btn-hover:   #30363d;
-  --btn-active:  #1f6feb;
+  color-scheme: light dark;
+
+  /* Dark mode (default) */
+  --bg:              #0d1117;
+  --toolbar-bg:      #161b22;
+  --border:          #30363d;
+  --surface:         #1c2333;
+  --node-fill:       #1c2333;
+  --node-fill-hover: #1e2c47;
+  --node-fill-sel:   #2a1f0a;
+  --node-fill-src:   #0d2218;
+  --node-stroke:     #4d6ef5;
+  --node-hover:      #6b84f8;
+  --node-sel:        #f0a030;
+  --node-src:        #3dba78;
+  --edge-stroke:     #4e6080;
+  --edge-hover:      #7090b8;
+  --edge-sel:        #f0a030;
+  --text:            #c9d1d9;
+  --text-dim:        #6e7681;
+  --btn-bg:          #21262d;
+  --btn-border:      #30363d;
+  --btn-hover:       #30363d;
+  --btn-active:      #1f6feb;
+  --btn-active-bg:   #1f3a6e;
+  --btn-press:       #1a1f26;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg:              #ffffff;
+    --toolbar-bg:      #f6f8fa;
+    --border:          #d0d7de;
+    --surface:         #ffffff;
+    --node-fill:       #f6f8fa;
+    --node-fill-hover: #e8edf8;
+    --node-fill-sel:   #fff3e0;
+    --node-fill-src:   #e6f4ea;
+    --node-stroke:     #3b5bdb;
+    --node-hover:      #4c6ef5;
+    --node-sel:        #e07000;
+    --node-src:        #2da44e;
+    --edge-stroke:     #7a8fa8;
+    --edge-hover:      #4c6ef5;
+    --edge-sel:        #e07000;
+    --text:            #1f2328;
+    --text-dim:        #656d76;
+    --btn-bg:          #f6f8fa;
+    --btn-border:      #d0d7de;
+    --btn-hover:       #e9ecef;
+    --btn-active:      #0969da;
+    --btn-active-bg:   #dce4ff;
+    --btn-press:       #d8dee4;
+  }
 }
 
 html, body {
@@ -60,19 +97,19 @@ button {
 }
 button:hover:not(:disabled) {
   background: var(--btn-hover);
-  border-color: #8b949e;
+  border-color: var(--text-dim);
 }
 button:active:not(:disabled) {
-  background: #1a1f26;
+  background: var(--btn-press);
 }
 button:disabled {
   opacity: 0.38;
   cursor: not-allowed;
 }
 button.active {
-  background: #1f3a6e;
+  background: var(--btn-active-bg);
   border-color: var(--btn-active);
-  color: #79b8ff;
+  color: var(--btn-active);
 }
 
 .spacer { flex: 1; }
@@ -114,18 +151,18 @@ button.active {
 }
 .node:hover circle {
   stroke: var(--node-hover);
-  fill: #1e2c47;
+  fill: var(--node-fill-hover);
   stroke-width: 3.5;
 }
 .node.selected circle {
   stroke: var(--node-sel);
   stroke-width: 3;
-  fill: #2a1f0a;
+  fill: var(--node-fill-sel);
 }
 .node.edge-source circle {
   stroke: var(--node-src);
   stroke-width: 3;
-  fill: #0d2218;
+  fill: var(--node-fill-src);
 }
 
 /* Node labels live in #labels-layer, always on top */
@@ -166,9 +203,9 @@ button.active {
 /* Edge labels are shown as an HTML tooltip on hover */
 .edge-tooltip {
   position: fixed;
-  background: #1c2333;
-  color: #c9d1d9;
-  border: 1px solid #4a6ef5;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--node-stroke);
   border-radius: 5px;
   padding: 4px 10px;
   font-size: 12px;
@@ -180,7 +217,7 @@ button.active {
 
 /* ── Label editor ────────────────────────────────────────────────────────── */
 .label-editor {
-  background: #1c2333;
+  background: var(--surface);
   color: var(--text);
   border: 1px solid var(--btn-active);
   border-radius: 5px;
