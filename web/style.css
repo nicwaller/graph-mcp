@@ -173,6 +173,11 @@ button.active {
   user-select: none;
 }
 
+/* ── Arrowheads ──────────────────────────────────────────────────────────── */
+#arrowhead polygon     { fill: var(--edge-stroke); }
+#arrowhead-hov polygon { fill: var(--edge-hover); }
+#arrowhead-sel polygon { fill: var(--edge-sel); }
+
 /* ── Edges ───────────────────────────────────────────────────────────────── */
 .edge { cursor: pointer; }
 

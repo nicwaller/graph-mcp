@@ -313,9 +313,14 @@ function render() {
         const edge = graph.edges.find(x => x.id === eid);
         const txt  = edge ? edgeTooltipText(edge) : '';
         if (txt) showTooltip(txt, ev);
+        if (selected?.id !== eid) line.setAttribute('marker-end', 'url(#arrowhead-hov)');
       });
       g.addEventListener('mousemove',  ev => moveTooltip(ev));
-      g.addEventListener('mouseleave', ()  => hideTooltip());
+      g.addEventListener('mouseleave', () => {
+        hideTooltip();
+        const markerId = selected?.type === 'edge' && selected?.id === eid ? 'arrowhead-sel' : 'arrowhead';
+        line.setAttribute('marker-end', `url(#${markerId})`);
+      });
       layerEdges.append(g);
     }
 
@@ -334,9 +339,10 @@ function render() {
     const x2 = pb.x - ux * (rTo + 10);
     const y2 = pb.y - uy * (rTo + 10);
 
+    const isSelEdge = selected?.type === 'edge' && selected?.id === e.id;
     setA(hit,  { x1, y1, x2, y2 });
-    setA(line, { x1, y1, x2, y2 });
-    g.classList.toggle('selected', selected?.type === 'edge' && selected?.id === e.id);
+    setA(line, { x1, y1, x2, y2, 'marker-end': `url(#${isSelEdge ? 'arrowhead-sel' : 'arrowhead'})` });
+    g.classList.toggle('selected', isSelEdge);
   }
 
   // ── Nodes (circles only) ──
