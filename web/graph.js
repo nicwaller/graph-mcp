@@ -1,7 +1,9 @@
 'use strict';
 
 // ── Physics constants ────────────────────────────────────────────────────────
-const NODE_R   = 36;    // node circle radius (px)
+const NODE_R     = 36;   // fallback node radius (no sizes set)
+const NODE_R_MIN = 18;   // radius for smallest relative node
+const NODE_R_MAX = 64;   // radius for largest relative node
 const EDGE_LEN     = 180;   // fallback ideal length (no costs set)
 const EDGE_LEN_MIN = 80;    // ideal length for lowest-cost edge
 const EDGE_LEN_MAX = 360;   // ideal length for highest-cost edge
@@ -18,6 +20,8 @@ const IDLE_MAX = 200;   // extra ticks after settling
 // ── App state ────────────────────────────────────────────────────────────────
 let graph = { nodes: [], edges: [] };
 const pos = new Map(); // nodeId → { x, y, vx, vy, pinned }
+let _minNodeSize = NaN; // updated each tick; NaN means no sizes are set
+let _maxNodeSize = NaN;
 let selected = null;   // { type: 'node'|'edge', id } | null
 let edgeMode = null;   // null | 'waiting' | sourceNodeId string
 let paused   = false;
@@ -51,8 +55,10 @@ function nodeLabel(n) {
 }
 
 function nodeRadius(n) {
-  const r = parseFloat(n.meta?.size);
-  return isNaN(r) || r <= 0 ? NODE_R : r;
+  const s = parseFloat(n.meta?.size);
+  if (isNaN(s) || s <= 0 || isNaN(_minNodeSize) || _maxNodeSize <= _minNodeSize) return NODE_R;
+  const t = (s - _minNodeSize) / (_maxNodeSize - _minNodeSize); // 0 = smallest, 1 = largest
+  return NODE_R_MIN + t * (NODE_R_MAX - NODE_R_MIN);
 }
 
 // Parse any CSS colour string → [r,g,b] 0-255. Returns null if unset or unparseable.
@@ -117,6 +123,11 @@ function tick() {
   const w  = svgEl.clientWidth  || 800;
   const h  = svgEl.clientHeight || 600;
   for (const n of nodes) initPos(n.id);
+
+  // Refresh node size stats so nodeRadius() normalises against the current graph
+  const allSizes = nodes.map(n => parseFloat(n.meta?.size)).filter(s => isFinite(s) && s > 0);
+  _minNodeSize = allSizes.length ? Math.min(...allSizes) : NaN;
+  _maxNodeSize = allSizes.length ? Math.max(...allSizes) : NaN;
 
   // Initialise force accumulators
   const fx = new Map(), fy = new Map();
